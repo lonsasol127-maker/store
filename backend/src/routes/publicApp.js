@@ -10,6 +10,7 @@ import * as crmModel from '../models/crmModel.js';
 import * as accessRequestService from '../services/accessRequestService.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
+import { guestBrandingFromOrg } from '../lib/orgBranding.js';
 
 const publicApp = express.Router();
 
@@ -114,6 +115,49 @@ publicApp.get(
   asyncHandler(async (req, res) => {
     const org = String(req.query.org ?? 'lon-demo');
     res.json(await guestCatalogService.getCategoryServices(org, req.params.slug));
+  }),
+);
+
+/** Per-salon PWA manifest — start_url / scope = Smart Link so “Install app” opens this salon. */
+publicApp.get(
+  `${API_PREFIX}/public/guest/manifest.webmanifest`,
+  asyncHandler(async (req, res) => {
+    const orgKey = String(req.query.org ?? 'lon-demo').trim();
+    const org = await findOrganizationByIdOrSlug(orgKey);
+    const slug = org?.slug ?? orgKey;
+    const name = org?.name ?? 'Salon';
+    const branding = guestBrandingFromOrg(org?.settings, name);
+    const short =
+      (branding.wordmarkLine2 || branding.wordmarkLine1 || name).replace(/\s+/g, ' ').trim().slice(0, 12) ||
+      'Salon';
+    const startUrl = `/s/${encodeURIComponent(slug)}`;
+    const iconSrc =
+      typeof branding.logoUrl === 'string' && branding.logoUrl.trim()
+        ? branding.logoUrl.trim()
+        : '/brand/lonsa-emblem.png';
+
+    const manifest = {
+      id: startUrl,
+      name: `${name} — Book & visit`,
+      short_name: short,
+      description: `Book appointments and manage visits at ${name}.`,
+      start_url: startUrl,
+      scope: startUrl,
+      display: 'standalone',
+      display_override: ['standalone', 'minimal-ui'],
+      background_color: '#16052B',
+      theme_color: '#D13095',
+      orientation: 'portrait-primary',
+      icons: [
+        { src: iconSrc, sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/brand/lonsa-emblem.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/icons/icon-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+      ],
+    };
+
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('application/manifest+json');
+    res.send(JSON.stringify(manifest));
   }),
 );
 

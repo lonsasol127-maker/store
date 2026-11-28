@@ -821,3 +821,134 @@ body.csa-guest-active #root {
   align-items: center;
   gap: 10px;
 }
+
+/* Add to Home Screen / PWA install */
+.csa-install-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(22, 5, 43, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  animation: csa-install-fade 0.25s ease;
+}
+
+.csa-install-sheet {
+  width: min(100%, 420px);
+  max-height: min(92vh, 640px);
+  overflow: auto;
+  border-radius: 22px 22px 18px 18px;
+  background: linear-gradient(165deg, #fff9fc 0%, #ffffff 55%, #f8f2fc 100%);
+  padding: 20px 18px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  box-shadow: 0 24px 60px rgba(22, 5, 43, 0.28);
+  position: relative;
+}
+
+.csa-install-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border: none;
+  background: rgba(22, 5, 43, 0.06);
+  border-radius: 999px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: #3b2460;
+  cursor: pointer;
+}
+
+.csa-install-emoji-wrap {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fceaf3, #fff);
+  border: 1px solid rgba(209, 48, 149, 0.2);
+  display: grid;
+  place-items: center;
+  color: #d13095;
+  margin-bottom: 12px;
+}
+
+.csa-install-title {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--plum-deep);
+  margin: 0;
+  line-height: 1.2;
+  padding-right: 28px;
+}
+
+.csa-install-sub {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.csa-install-primary {
+  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.csa-install-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.csa-install-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.csa-install-step-card {
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: #fceaf3;
+  border: 1px solid rgba(209, 48, 149, 0.12);
+}
+
+.csa-install-step-card--alt {
+  background: #f5f0fa;
+  border-color: rgba(75, 19, 142, 0.1);
+}
+
+.csa-install-step-head {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2a0a52;
+  margin-bottom: 6px;
+}
+
+.csa-install-step-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.csa-install-done {
+  margin-top: 12px;
+  width: 100%;
+}
+
+@keyframes csa-install-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

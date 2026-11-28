@@ -8,8 +8,11 @@ import {
 } from '@/lib/guestApi';
 import { rememberSalonSlug } from '@/lib/customerAppLink';
 import { CalendarDays, Home, ShoppingBag } from 'lucide-react';
+import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { GuestInstallSheet } from './GuestInstallSheet';
+import { applyGuestWebAppMeta, installPromptStorageKey, isMobileGuestDevice } from './guestPwa';
 import { CustomerAccountOverlay } from './CustomerAccountOverlay';
 import { CustomerAuthGate } from './CustomerAuthGate';
 import { CustomerCategorySheet } from './CustomerCategorySheet';
@@ -88,6 +91,8 @@ export function CustomerSalonApp() {
   const [slotGroups, setSlotGroups] = useState<GuestSlotGroup[]>([]);
   const [slotsClosed, setSlotsClosed] = useState(false);
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
+  const { isStandalone } = usePwaInstall();
 
   const { data: options, loading: optionsLoading, error: optionsError } = useFetch<SalonOptions>(
     `public/booking/options?org=${encodeURIComponent(orgSlug)}`,
@@ -97,6 +102,17 @@ export function CustomerSalonApp() {
   const salonName = options?.orgName ?? 'The Hair Lounge';
   const branchName = options?.branches?.[0]?.name ?? 'Indiranagar';
   const branchId = options?.branches?.[0]?.id;
+
+  useEffect(() => {
+    if (!options?.orgName) return;
+    applyGuestWebAppMeta(salonName);
+    if (isStandalone || !isMobileGuestDevice()) return;
+    const key = installPromptStorageKey(orgSlug);
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    const timer = window.setTimeout(() => setInstallOpen(true), 700);
+    return () => window.clearTimeout(timer);
+  }, [options?.orgName, salonName, isStandalone, orgSlug]);
 
   const persist = useCallback(
     (next: CustomerSalonState) => {
@@ -301,6 +317,15 @@ export function CustomerSalonApp() {
     );
   }
 
+  const installSheet = (
+    <GuestInstallSheet
+      open={installOpen}
+      salonName={salonName}
+      onClose={() => setInstallOpen(false)}
+      onInstalled={() => showToast(`Installing ${salonName}…`)}
+    />
+  );
+
   if (!state.authenticated) {
     return (
       <div className="csa-root" id="app-shell" role="application">
@@ -310,6 +335,7 @@ export function CustomerSalonApp() {
           initialPhone={state.phone}
           onAuthenticated={onAuthenticated}
         />
+        {installSheet}
       </div>
     );
   }
@@ -427,8 +453,14 @@ export function CustomerSalonApp() {
         appointmentCount={state.appointments.length}
         onClose={() => setAccountOpen(false)}
         onOpenAppointments={() => setTab('appointment')}
+        onOpenInstall={() => {
+          setAccountOpen(false);
+          setInstallOpen(true);
+        }}
         onLogout={logoutGuest}
       />
+
+      {installSheet}
 
       {toast ? <div className="csa-toast show-toast">{toast}</div> : null}
     </div>

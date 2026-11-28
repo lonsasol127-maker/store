@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, ChevronRight, LogOut, User } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, LogOut, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type Props = {
@@ -9,6 +9,7 @@ type Props = {
   appointmentCount: number;
   onClose: () => void;
   onOpenAppointments: () => void;
+  onOpenInstall?: () => void;
   onLogout: () => void;
 };
 
@@ -20,6 +21,7 @@ export function CustomerAccountOverlay({
   appointmentCount,
   onClose,
   onOpenAppointments,
+  onOpenInstall,
   onLogout,
 }: Props) {
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -71,6 +73,15 @@ export function CustomerAccountOverlay({
             {appointmentCount > 0 ? <span className="acct-row-meta">{appointmentCount}</span> : null}
             <ChevronRight size={18} className="acct-row-chev" />
           </button>
+          {onOpenInstall ? (
+            <button type="button" className="acct-menu-row" onClick={onOpenInstall}>
+              <span className="acct-icon-box">
+                <Download size={20} strokeWidth={1.9} />
+              </span>
+              <span className="acct-row-label">Add to home screen</span>
+              <ChevronRight size={18} className="acct-row-chev" />
+            </button>
+          ) : null}
         </div>
 
         <button type="button" className="acct-logout-card" onClick={() => setConfirmLogout(true)}>
