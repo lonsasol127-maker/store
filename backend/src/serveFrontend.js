@@ -37,7 +37,8 @@ function isStaticAssetPath(requestPath) {
 
 export function shouldServeFrontend() {
   if (process.env.SERVE_FRONTEND === '1' || process.env.SERVE_FRONTEND === 'true') return true;
-  if (process.env.VERCEL === '1' || process.env.VERCEL) return true;
+  // Vercel: static files come from outputDirectory; this function is API-only.
+  if (process.env.VERCEL === '1' || process.env.VERCEL) return false;
   if (process.env.NODE_ENV === 'production' && existsSync(FRONTEND_DIST)) return true;
   return false;
 }
