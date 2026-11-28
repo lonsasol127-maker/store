@@ -14,6 +14,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFetch } from '@/hooks/useFetch';
 import { hasPermission } from '@lon-crm/shared';
 import { BOOK_APPOINTMENT_EVENT } from '@/lib/bookAppointment';
+import { calendarStylistColor } from '@/features/calendar/calendarStaffColors';
 
 const HOUR = 72;
 const H0 = 9;
@@ -183,7 +184,8 @@ export function CalendarPage() {
       <Card padding={false} className="p-0 overflow-hidden">
         <div className="cal-head" style={{ gridTemplateColumns: gridCols }}>
           <div className="p-3 text-[10.5px] text-muted font-semibold uppercase">IST</div>
-          {data.stylists.map((s) => {
+          {data.stylists.map((s, stylistIndex) => {
+            const accent = calendarStylistColor(stylistIndex);
             const mine = data.appointments.filter((a) => a.stylistId === s.id);
             const util = Math.min(
               100,
@@ -195,22 +197,20 @@ export function CalendarPage() {
                 className="p-3 border-l flex items-center gap-2.5"
                 style={{ borderColor: 'var(--line)' }}
               >
-                <Avatar name={s.name} color={s.color} size={32} />
+                <Avatar name={s.name} color={accent} size={32} />
                 <div className="flex-1 min-w-0">
                   <div className="text-[12.5px] font-semibold text-ink truncate">{s.name}</div>
                   <div className="flex items-center gap-1.5 mt-1">
-                    <div className="bar flex-1 !h-1">
+                    <div className="bar flex-1 !h-1.5">
                       <span
+                        className="cal-util-fill"
                         style={{
                           width: `${util}%`,
-                          display: 'block',
-                          height: '100%',
-                          borderRadius: 99,
-                          background: s.color,
+                          background: `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 65%, #f7bdd9))`,
                         }}
                       />
                     </div>
-                    <span className="text-[10.5px] text-muted">{util}%</span>
+                    <span className="text-[10.5px] text-muted tabular-nums">{util}%</span>
                   </div>
                 </div>
               </div>
@@ -230,7 +230,9 @@ export function CalendarPage() {
                 </div>
               ))}
             </div>
-            {data.stylists.map((s) => (
+            {data.stylists.map((s, stylistIndex) => {
+              const accent = calendarStylistColor(stylistIndex);
+              return (
               <div key={s.id} className="cal-col relative">
                 {data.appointments
                   .filter((a) => a.stylistId === s.id)
@@ -240,7 +242,7 @@ export function CalendarPage() {
                       type="button"
                       className={`appt text-left ${a.status === 'in-progress' ? 'st-in' : ''}`}
                       style={{
-                        ['--c' as string]: s.color,
+                        ['--c' as string]: accent,
                         top: (a.start - H0) * HOUR + 2,
                         height: a.duration * HOUR - 4,
                       }}
@@ -255,7 +257,8 @@ export function CalendarPage() {
                     </button>
                   ))}
               </div>
-            ))}
+            );
+            })}
           </div>
         </div>
       </Card>

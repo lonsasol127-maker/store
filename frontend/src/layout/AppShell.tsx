@@ -1,16 +1,21 @@
 import { useAuth } from '@/features/auth/AuthProvider';
 import { Avatar } from '@/components/Avatar';
+import { LonSaLogo } from '@/components/LonSaLogo';
 import { LonSaBackground } from '@/layout/LonSaBackground';
 import { LonSaTopbar } from '@/layout/LonSaTopbar';
 import { displayName } from '@/lib/greeting';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   CalendarDays,
+  Clock,
+  Image,
   LayoutDashboard,
   LogOut,
+  Link2,
   Megaphone,
   Package,
   ReceiptIndianRupee,
+  Scissors,
   Sparkles,
   UserCog,
   UsersRound,
@@ -32,14 +37,26 @@ const operate = [
   { to: '/inventory', label: 'Inventory', icon: Package },
 ];
 
-const grow = [
+type NavItem = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  ownerManagerOnly?: boolean;
+};
+
+const grow: NavItem[] = [
+  { to: '/smart-link', label: 'Smart Link', icon: Link2, ownerManagerOnly: true },
+  { to: '/smart-link/banners', label: 'Guest banners', icon: Image, ownerManagerOnly: true },
+  { to: '/smart-link/timings', label: 'Opening hours', icon: Clock, ownerManagerOnly: true },
+  { to: '/smart-link/services', label: 'Guest services', icon: Scissors, ownerManagerOnly: true },
   { to: '/marketing', label: 'Marketing', icon: Megaphone },
   { to: '/ai', label: 'AI Studio', icon: Sparkles },
 ];
 
-function filterNav(items: typeof operate, role: string | null) {
+function filterNav(items: NavItem[], role: string | null) {
   if (!role) return items;
   return items.filter((item) => {
+    if (item.ownerManagerOnly && role !== 'owner' && role !== 'manager') return false;
     const perm = ROUTE_PERMISSIONS[item.to];
     return !perm || hasPermission(role, perm);
   });
@@ -114,7 +131,7 @@ function AppShellInner() {
         <aside className={sidebarClasses} aria-label="Main navigation">
           <div className="sidebar-head">
             <div className="sidebar-brand">
-              <div className="logo-mark shrink-0">L</div>
+              <LonSaLogo size="md" className="sidebar-brand-mark shrink-0" />
               <div className="sidebar-brand-text">
                 <div className="sidebar-brand-title">LonSa</div>
               </div>
@@ -172,7 +189,7 @@ function NavGroup({
   withRailSpacer,
 }: {
   label: string;
-  items: { to: string; label: string; icon: LucideIcon }[];
+  items: NavItem[];
   iconOnly?: boolean;
   withRailSpacer?: boolean;
 }) {

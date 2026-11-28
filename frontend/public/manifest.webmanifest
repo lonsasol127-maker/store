@@ -1,0 +1,31 @@
+{
+  "name": "LonSa — Salon app",
+  "short_name": "LonSa",
+  "description": "Book appointments and stay connected with your salon.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FDF2F8",
+  "theme_color": "#D13095",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/brand/lonsa-emblem.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

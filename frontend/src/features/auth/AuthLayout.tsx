@@ -1,3 +1,4 @@
+import { LonSaLogo } from '@/components/LonSaLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LonSaBackground } from '@/layout/LonSaBackground';
 import { Sparkles } from 'lucide-react';
@@ -30,7 +31,7 @@ export function AuthLayout({
 
       <header className="auth-mobile-bar md:hidden">
         <Link to="/" className="auth-topbar-brand">
-          <span className="logo-mark">L</span>
+          <LonSaLogo size="md" />
           <span className="font-display font-bold text-lg">LonSa</span>
         </Link>
         <div className="flex items-center gap-1">
@@ -44,7 +45,7 @@ export function AuthLayout({
       <aside className="auth-brand-panel">
         <div className="auth-brand-bar hidden md:flex">
           <Link to="/" className="auth-brand-logo">
-            <span className="logo-mark logo-mark--on-dark">L</span>
+            <LonSaLogo size="md" variant="on-dark" />
             <span className="font-display font-bold text-lg text-white">LonSa</span>
           </Link>
         </div>

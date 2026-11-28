@@ -1,6 +1,14 @@
+import { GuestImageField } from '@/components/GuestImageField';
 import { Modal } from '@/components/ui/Modal';
+import {
+  guestParents,
+  guestSlugForService,
+  guestSubsForParent,
+  resolveGuestSlugPicks,
+} from '@/features/smart-link/guestCategoryPickers';
+import type { GuestCategoryRow } from '@/features/smart-link/guestCategoryTypes';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 
 type Mode = 'service' | 'product';
 
@@ -18,21 +26,59 @@ export type CatalogProductEdit = {
   description?: string;
 };
 
+export type CatalogServiceEdit = {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  durationMinutes: number;
+  guestCategorySlug?: string;
+  imageUrl?: string;
+  description?: string;
+};
+
 type Props = {
   open: boolean;
   mode: Mode;
   onClose: () => void;
   onCreated: () => void;
   editProduct?: CatalogProductEdit | null;
+  editService?: CatalogServiceEdit | null;
+  /** When set (Guest services), main + subcategory dropdowns replace free-text guest slug */
+  guestCategories?: GuestCategoryRow[];
 };
 
-export function AddCatalogItemModal({ open, mode, onClose, onCreated, editProduct }: Props) {
-  const isEdit = mode === 'product' && !!editProduct?.id;
+export function AddCatalogItemModal({
+  open,
+  mode,
+  onClose,
+  onCreated,
+  editProduct,
+  editService,
+  guestCategories,
+}: Props) {
+  const isProductEdit = mode === 'product' && !!editProduct?.id;
+  const isServiceEdit = mode === 'service' && !!editService?.id;
+  const isEdit = isProductEdit || isServiceEdit;
+  const editId = isProductEdit ? editProduct!.id : isServiceEdit ? editService!.id : '';
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState(mode === 'product' ? 'Retail' : 'Hair');
   const [durationMin, setDurationMin] = useState('30');
+  const [guestCategorySlug, setGuestCategorySlug] = useState('');
+  const [guestMainSlug, setGuestMainSlug] = useState('');
+  const [guestSubSlug, setGuestSubSlug] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const guestPickerMode = mode === 'service' && guestCategories !== undefined;
+  const guestMainOptions = useMemo(
+    () => (guestCategories ? guestParents(guestCategories) : []),
+    [guestCategories],
+  );
+  const guestSubOptions = useMemo(
+    () => (guestCategories && guestMainSlug ? guestSubsForParent(guestCategories, guestMainSlug) : []),
+    [guestCategories, guestMainSlug],
+  );
   const [sku, setSku] = useState('');
   const [stock, setStock] = useState('0');
   const [minStock, setMinStock] = useState('5');
@@ -55,6 +101,23 @@ export function AddCatalogItemModal({ open, mode, onClose, onCreated, editProduc
       setSupplier(editProduct.supplier ?? '');
       setUnit(editProduct.unit ?? '');
       setDescription(editProduct.description ?? '');
+    } else if (editService) {
+      setName(editService.name);
+      setPrice(String(editService.price ?? ''));
+      setCategory(editService.category || 'Hair');
+      setDurationMin(String(editService.durationMinutes ?? 30));
+      const slug = editService.guestCategorySlug ?? '';
+      setGuestCategorySlug(slug);
+      if (guestCategories?.length) {
+        const { mainSlug, subSlug } = resolveGuestSlugPicks(guestCategories, slug);
+        setGuestMainSlug(mainSlug);
+        setGuestSubSlug(subSlug);
+      } else {
+        setGuestMainSlug('');
+        setGuestSubSlug('');
+      }
+      setImageUrl(editService.imageUrl ?? '');
+      setDescription(editService.description ?? '');
     } else {
       setName('');
       setPrice('');
@@ -67,9 +130,26 @@ export function AddCatalogItemModal({ open, mode, onClose, onCreated, editProduc
       setSupplier('');
       setUnit('');
       setDurationMin('30');
+      setGuestCategorySlug('');
+      setGuestMainSlug('');
+      setGuestSubSlug('');
+      setImageUrl('');
     }
     setError(null);
-  }, [open, editProduct, mode]);
+  }, [open, editProduct, editService, mode, guestCategories]);
+
+  useEffect(() => {
+    if (!guestPickerMode || !guestMainSlug || !guestCategories) return;
+    const parent = guestCategories.find((c) => !c.parentSlug && c.slug === guestMainSlug);
+    if (parent) setCategory(parent.label);
+  }, [guestPickerMode, guestMainSlug, guestCategories]);
+
+  function onGuestMainChange(slug: string) {
+    setGuestMainSlug(slug);
+    setGuestSubSlug('');
+    const parent = guestCategories?.find((c) => !c.parentSlug && c.slug === slug);
+    if (parent) setCategory(parent.label);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -84,6 +164,25 @@ export function AddCatalogItemModal({ open, mode, onClose, onCreated, editProduc
     };
     if (mode === 'service') {
       body.durationHours = (Number(durationMin) || 30) / 60;
+      body.durationMinutes = Number(durationMin) || 30;
+      const slug = guestPickerMode
+        ? guestSlugForService(guestMainSlug, guestSubSlug)
+        : guestCategorySlug.trim();
+      if (guestPickerMode) {
+        if (!guestMainSlug) {
+          setLoading(false);
+          setError('Choose a main guest category (add one above if the list is empty).');
+          return;
+        }
+        const subs = guestSubsForParent(guestCategories!, guestMainSlug);
+        if (subs.length > 0 && !guestSubSlug) {
+          setLoading(false);
+          setError('Choose a subcategory under that main category.');
+          return;
+        }
+      }
+      if (slug) body.guestCategorySlug = slug;
+      if (imageUrl.trim()) body.imageUrl = imageUrl.trim();
     } else {
       body.sku = sku.trim();
       body.stock = Number(stock) || 0;
@@ -93,10 +192,10 @@ export function AddCatalogItemModal({ open, mode, onClose, onCreated, editProduc
       body.unit = unit.trim();
     }
 
-    const res = await apiFetch(
-      isEdit ? `/catalog/${editProduct!.id}` : '/catalog',
-      { method: isEdit ? 'PATCH' : 'POST', body: JSON.stringify(body) },
-    );
+    const res = await apiFetch(isEdit ? `/catalog/${editId}` : '/catalog', {
+      method: isEdit ? 'PATCH' : 'POST',
+      body: JSON.stringify(body),
+    });
     setLoading(false);
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
@@ -112,7 +211,13 @@ export function AddCatalogItemModal({ open, mode, onClose, onCreated, editProduc
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? 'Edit product' : `Add ${mode === 'product' ? 'product' : 'service'}`}
+      title={
+        isEdit
+          ? mode === 'product'
+            ? 'Edit product'
+            : 'Edit service'
+          : `Add ${mode === 'product' ? 'product' : 'service'}`
+      }
       size="lg"
       footer={
         <>
@@ -142,23 +247,98 @@ export function AddCatalogItemModal({ open, mode, onClose, onCreated, editProduc
               required
             />
           </div>
-          <div>
-            <label className="lbl">Category</label>
-            <input className="inp" value={category} onChange={(e) => setCategory(e.target.value)} />
-          </div>
+          {mode === 'service' && guestPickerMode ? (
+            <div>
+              <label className="lbl">POS label</label>
+              <input className="inp bg-bg-glass" value={category} readOnly aria-readonly />
+            </div>
+          ) : (
+            <div>
+              <label className="lbl">Category</label>
+              <input className="inp" value={category} onChange={(e) => setCategory(e.target.value)} />
+            </div>
+          )}
         </div>
         {mode === 'service' ? (
-          <div>
-            <label className="lbl">Duration (minutes)</label>
-            <input
-              className="inp"
-              type="number"
-              min={15}
-              step={15}
-              value={durationMin}
-              onChange={(e) => setDurationMin(e.target.value)}
+          <>
+            {guestPickerMode ? (
+              <div className="grid grid-cols-2 gap-4">
+                {guestMainOptions.length === 0 ? (
+                  <p className="col-span-2 text-[13px] text-muted">
+                    Add a main category and subcategory in the section above, then reopen this form.
+                  </p>
+                ) : null}
+                <div>
+                  <label className="lbl">Guest main category</label>
+                  <select
+                    className="inp"
+                    value={guestMainSlug}
+                    onChange={(e) => onGuestMainChange(e.target.value)}
+                    required={guestMainOptions.length > 0}
+                    disabled={guestMainOptions.length === 0}
+                  >
+                    <option value="">Select main…</option>
+                    {guestMainOptions.map((p) => (
+                      <option key={p.slug} value={p.slug}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="lbl">Guest subcategory</label>
+                  <select
+                    className="inp"
+                    value={guestSubSlug}
+                    onChange={(e) => setGuestSubSlug(e.target.value)}
+                    disabled={!guestMainSlug}
+                    required={guestSubOptions.length > 0}
+                  >
+                    <option value="">
+                      {guestMainSlug
+                        ? guestSubOptions.length
+                          ? 'Select subcategory…'
+                          : 'No subcategories (optional)'
+                        : 'Pick main first'}
+                    </option>
+                    {guestSubOptions.map((s) => (
+                      <option key={s.slug} value={s.slug}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ) : null}
+            <div>
+              <label className="lbl">Duration (minutes)</label>
+              <input
+                className="inp"
+                type="number"
+                min={15}
+                step={15}
+                value={durationMin}
+                onChange={(e) => setDurationMin(e.target.value)}
+              />
+            </div>
+            {!guestPickerMode ? (
+              <div>
+                <label className="lbl">Guest app category slug</label>
+                <input
+                  className="inp"
+                  placeholder="e.g. pedicure, facial, nails"
+                  value={guestCategorySlug}
+                  onChange={(e) => setGuestCategorySlug(e.target.value)}
+                />
+              </div>
+            ) : null}
+            <GuestImageField
+              label="Guest card image"
+              value={imageUrl}
+              onChange={setImageUrl}
+              uploadFolder="catalog"
             />
-          </div>
+          </>
         ) : (
           <div className="grid grid-cols-2 gap-4">
             <div>

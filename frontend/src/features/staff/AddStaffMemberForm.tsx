@@ -58,7 +58,7 @@ export function AddStaffMemberForm({ actorRole, onAdded }: Props) {
   return (
     <Card className="staff-form-card h-full">
       <div className="flex items-start gap-3">
-        <div className="kpi-ic shrink-0" style={{ '--c': '#3598CB' } as CSSProperties}>
+        <div className="kpi-ic shrink-0" style={{ '--c': '#D13095' } as CSSProperties}>
           <UserPlus size={18} />
         </div>
         <div>

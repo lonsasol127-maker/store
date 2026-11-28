@@ -1,4 +1,5 @@
 import { Spinner } from '@/components/ui/Spinner';
+import { LonSaLogo } from '@/components/LonSaLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuth } from './AuthProvider';
 import { isSuperadminSession, redirectAfterAuth } from './redirectAfterAuth';
@@ -73,7 +74,7 @@ export function AccessPendingPage() {
         <LonSaBackground />
         <div className="public-page-header">
           <Link to="/" className="flex items-center gap-3 text-ink no-underline">
-            <span className="logo-mark">L</span>
+            <LonSaLogo size="md" />
             <span className="font-display font-bold text-lg">LonSa</span>
           </Link>
           <ThemeToggle />
@@ -129,7 +130,7 @@ export function AccessPendingPage() {
       <LonSaBackground />
       <div className="public-page-header">
         <Link to="/" className="flex items-center gap-3 text-ink no-underline">
-          <span className="logo-mark">L</span>
+          <LonSaLogo size="md" />
           <span className="font-display font-bold text-lg">LonSa</span>
         </Link>
         <ThemeToggle />

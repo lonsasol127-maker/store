@@ -41,15 +41,18 @@ export async function apiFetch(input: string, init: RequestInit = {}) {
 
   const adminRoute = /\/admin(\/|$)/.test(input);
   const bootstrapRoute = /\/tenant\/bootstrap/.test(input);
+  const publicRoute = /\/public\//.test(input);
   const orgSlug = getStoredOrgSlug();
-  if (!adminRoute && !bootstrapRoute && orgSlug) headers.set('X-Org-Id', orgSlug);
+  if (!adminRoute && !bootstrapRoute && !publicRoute && orgSlug) {
+    headers.set('X-Org-Id', orgSlug);
+  }
   const branchId = getStoredBranchId();
-  if (!adminRoute && branchId) headers.set('X-Branch-Id', branchId);
+  if (!adminRoute && !publicRoute && branchId) headers.set('X-Branch-Id', branchId);
   if (import.meta.env.VITE_SKIP_AUTH === 'true') {
     headers.set('X-Dev-Role', 'manager');
   }
 
-  const token = await resolveAccessToken();
+  const token = !publicRoute ? await resolveAccessToken() : null;
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   if (init.body && !headers.has('Content-Type')) {
@@ -66,7 +69,11 @@ export async function apiFetch(input: string, init: RequestInit = {}) {
   const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
   const isGet = (init.method ?? 'GET').toUpperCase() === 'GET';
   const useCache =
-    isGet && !adminRoute && !path.includes('/auth/') && !path.includes('/tenant/bootstrap');
+    isGet &&
+    !adminRoute &&
+    !publicRoute &&
+    !path.includes('/auth/') &&
+    !path.includes('/tenant/bootstrap');
 
   if (useCache) {
     return cachedGet(url, () => fetch(url, { ...init, headers, credentials: 'include', mode: 'cors' }));

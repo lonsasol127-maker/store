@@ -122,7 +122,7 @@ export function TopbarNotifications() {
                         className={`notif-ic notif-${n.severity}`}
                         style={
                           n.severity === 'info'
-                            ? ({ '--c': '#3598CB' } as React.CSSProperties)
+                            ? ({ '--c': '#D13095' } as React.CSSProperties)
                             : undefined
                         }
                       >

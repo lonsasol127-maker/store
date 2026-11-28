@@ -5,24 +5,70 @@ export const isDatabaseConfigured = isSupabaseConfigured;
 
 const orgByKeyCache = createTtlCache(45_000);
 
+/** Clear cached org rows after superadmin updates name/branding-related fields */
+export function invalidateOrganizationLookup(...keys) {
+  for (const key of keys) {
+    const k = String(key ?? '').trim();
+    if (k) orgByKeyCache.delete(k);
+    const compact = compactSlug(k);
+    if (compact.length >= 3) orgByKeyCache.delete(compact);
+  }
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function admin() {
   return getSupabaseAdmin();
+}
+
+function compactSlug(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+async function fetchOrganizationRow(sb, idOrSlug) {
+  const key = String(idOrSlug).trim();
+  if (!key) return null;
+
+  if (UUID_RE.test(key)) {
+    const { data, error } = await sb.from('organization').select('*').eq('id', key).maybeSingle();
+    if (!error && data) return data;
+  }
+
+  const slugLower = key.toLowerCase();
+  const { data: bySlug, error: slugErr } = await sb
+    .from('organization')
+    .select('*')
+    .eq('slug', slugLower)
+    .maybeSingle();
+  if (!slugErr && bySlug) return bySlug;
+
+  const compact = compactSlug(key);
+  if (compact.length < 3) return null;
+
+  const { data: rows, error: listErr } = await sb.from('organization').select('*').limit(200);
+  if (listErr || !rows?.length) return null;
+
+  return (
+    rows.find((row) => compactSlug(row.slug) === compact) ??
+    rows.find((row) => compactSlug(row.name) === compact) ??
+    null
+  );
 }
 
 export async function findOrganizationByIdOrSlug(idOrSlug) {
   if (!isSupabaseConfigured() || !idOrSlug) return null;
 
-  const cached = orgByKeyCache.get(String(idOrSlug));
+  const cacheKey = String(idOrSlug).trim();
+  const cached = orgByKeyCache.get(cacheKey);
   if (cached) return cached;
 
   const sb = admin();
-  const { data: org, error } = await sb
-    .from('organization')
-    .select('*')
-    .or(`id.eq.${idOrSlug},slug.eq.${idOrSlug}`)
-    .maybeSingle();
+  const org = await fetchOrganizationRow(sb, cacheKey);
 
-  if (error || !org) return null;
+  if (!org) return null;
 
   const { data: branches } = await sb
     .from('branch')
@@ -42,9 +88,10 @@ export async function findOrganizationByIdOrSlug(idOrSlug) {
       factor: Number(b.pricing_factor ?? 1),
     })),
   };
-  orgByKeyCache.set(String(idOrSlug), record);
+  orgByKeyCache.set(cacheKey, record);
   orgByKeyCache.set(record.id, record);
   orgByKeyCache.set(record.slug, record);
+  orgByKeyCache.set(compactSlug(record.slug), record);
   return record;
 }
 

@@ -19,6 +19,7 @@ import * as catalogService from '../services/catalogService.js';
 import * as customerCreateService from '../services/customerCreateService.js';
 import * as customerUpdateService from '../services/customerUpdateService.js';
 import * as notificationsService from '../services/notificationsService.js';
+import * as guestCatalogService from '../services/guestCatalogService.js';
 
 const modulesApp = express.Router();
 
@@ -88,6 +89,13 @@ modulesApp.patch(
     } catch (e) {
       res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not update appointment' } });
     }
+  }),
+);
+
+modulesApp.get(
+  `${API_PREFIX}/catalog/services`,
+  asyncHandler(async (req, res) => {
+    res.json({ services: await catalogService.listCatalogServices(req.context.orgId) });
   }),
 );
 
@@ -262,6 +270,89 @@ modulesApp.get(
   `${API_PREFIX}/ai/studio`,
   asyncHandler(async (req, res) => {
     res.json(await aiService.getAiStudio(req.context.orgId));
+  }),
+);
+
+modulesApp.get(
+  `${API_PREFIX}/guest/settings`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    res.json(await guestCatalogService.getOwnerGuestSettings(req.context.orgId));
+  }),
+);
+
+modulesApp.put(
+  `${API_PREFIX}/guest/categories`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    const categories = Array.isArray(req.body?.categories) ? req.body.categories : [];
+    res.json({ categories: await guestCatalogService.saveOwnerGuestCategories(req.context.orgId, categories) });
+  }),
+);
+
+modulesApp.post(
+  `${API_PREFIX}/guest/categories`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      const category = await guestCatalogService.createOwnerGuestCategory(req.context.orgId, req.body ?? {});
+      res.status(201).json({ category });
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not create category' } });
+    }
+  }),
+);
+
+modulesApp.patch(
+  `${API_PREFIX}/guest/categories/:id`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      const category = await guestCatalogService.updateOwnerGuestCategory(
+        req.context.orgId,
+        req.params.id,
+        req.body ?? {},
+      );
+      res.json({ category });
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not update category' } });
+    }
+  }),
+);
+
+modulesApp.delete(
+  `${API_PREFIX}/guest/categories/:id`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      res.json(await guestCatalogService.deleteOwnerGuestCategory(req.context.orgId, req.params.id));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not delete category' } });
+    }
+  }),
+);
+
+modulesApp.put(
+  `${API_PREFIX}/guest/flash-banners`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    const banners = Array.isArray(req.body?.banners) ? req.body.banners : [];
+    res.json({ flashBanners: await guestCatalogService.saveOwnerFlashBanners(req.context.orgId, banners) });
+  }),
+);
+
+modulesApp.put(
+  `${API_PREFIX}/guest/branch-hours`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    const branchId = String(req.body?.branchId ?? '');
+    const hours = Array.isArray(req.body?.hours) ? req.body.hours : [];
+    if (!branchId) {
+      res.status(400).json({ error: { message: 'branchId required' } });
+      return;
+    }
+    await guestCatalogService.saveOwnerBranchHours(branchId, hours);
+    res.json({ ok: true });
   }),
 );
 

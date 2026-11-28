@@ -1,11 +1,15 @@
 import { SearchField } from '@/components/ui/SearchField';
 import {
   CalendarDays,
+  Clock,
+  Image,
   LayoutDashboard,
+  Link2,
   Megaphone,
   Package,
   Plus,
   ReceiptIndianRupee,
+  Scissors,
   Sparkles,
   UserCog,
   UsersRound,
@@ -22,6 +26,25 @@ const JUMPS: { label: string; to: string; tags: string[]; icon: LucideIcon }[] =
   { label: 'Customers', to: '/customers', tags: ['customer', 'crm', 'phone'], icon: UsersRound },
   { label: 'Staff & Payroll', to: '/staff', tags: ['staff', 'stylist', 'payroll'], icon: UserCog },
   { label: 'Inventory', to: '/inventory', tags: ['inventory', 'stock', 'product', 'store'], icon: Package },
+  { label: 'Smart Link', to: '/smart-link', tags: ['smart link', 'customer', 'app', 'qr', 'whatsapp'], icon: Link2 },
+  {
+    label: 'Guest banners',
+    to: '/smart-link/banners',
+    tags: ['banner', 'flash', 'hero', 'guest', 'smart link'],
+    icon: Image,
+  },
+  {
+    label: 'Opening hours',
+    to: '/smart-link/timings',
+    tags: ['hours', 'timing', 'slots', 'guest', 'smart link'],
+    icon: Clock,
+  },
+  {
+    label: 'Guest services',
+    to: '/smart-link/services',
+    tags: ['service', 'catalog', 'guest', 'price', 'smart link', 'category', 'subcategory', 'makeup', 'nails'],
+    icon: Scissors,
+  },
   { label: 'Marketing', to: '/marketing', tags: ['marketing', 'campaign'], icon: Megaphone },
   { label: 'AI Studio', to: '/ai', tags: ['ai', 'advisor'], icon: Sparkles },
 ];

@@ -41,6 +41,16 @@ function catalogRowFromBody(body, itemType) {
     supplier: body.supplier ? String(body.supplier).trim() : null,
     unit: body.unit ? String(body.unit).trim() : null,
     branch_id: body.branchId ?? null,
+    guest_category_slug: body.guestCategorySlug ? String(body.guestCategorySlug).trim() : null,
+    image_url: body.imageUrl ? String(body.imageUrl).trim() : null,
+    duration_minutes:
+      body.durationMinutes != null
+        ? Math.round(Number(body.durationMinutes))
+        : body.durationHours != null
+          ? Math.round(Number(body.durationHours) * 60)
+          : itemType === 'PRODUCT'
+            ? null
+            : 30,
     metadata,
   };
 }
@@ -62,6 +72,23 @@ export async function updateCatalogItem(orgId, id, body) {
   }
 
   return crmModel.updateCatalogItem(orgId, id, row);
+}
+
+export async function listCatalogServices(orgId) {
+  const items = await crmModel.listCatalog(orgId, { servicesOnly: true });
+  return items.map((s) => ({
+    id: s.id,
+    name: s.name,
+    category: s.category ?? 'Hair',
+    price: Math.round(Number(s.price ?? 0)),
+    durationMinutes:
+      s.duration_minutes != null
+        ? Number(s.duration_minutes)
+        : Math.round(Number(s.duration_hours ?? 0.5) * 60),
+    guestCategorySlug: s.guest_category_slug ?? '',
+    imageUrl: s.image_url ?? '',
+    description: typeof s.metadata?.description === 'string' ? s.metadata.description : '',
+  }));
 }
 
 export async function deleteCatalogItem(orgId, id) {

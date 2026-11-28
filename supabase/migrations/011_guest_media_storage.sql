@@ -1,0 +1,10 @@
+-- Guest merchandising images (service cards, flash hero) — bucket used by POST /api/v1/guest/media/upload
+--
+-- Option A (recommended): Supabase Dashboard → Storage → New bucket
+--   Name: org-guest
+--   Public bucket: ON
+--
+-- Option B: First owner upload creates the bucket via service role (if your project allows it).
+--
+-- Objects are stored at: org/{org_id}/catalog/* and org/{org_id}/banner/*
+-- catalog_item.image_url and org_guest_flash_banner.image_url hold the public URLs.

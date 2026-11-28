@@ -1,17 +1,31 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { Card } from '@/components/Card';
 import { useFetch } from '@/hooks/useFetch';
 import { apiFetch } from '@/lib/api';
+import { getRememberedSalonSlug } from '@/lib/customerAppLink';
 import { inr, fmtTime } from '@/lib/format';
+import { Link, useSearchParams } from 'react-router-dom';
 
 type Options = {
+  orgName?: string;
+  orgSlug?: string;
   branches: { id: string; name: string; area: string }[];
   services: { id: string; name: string; price: number }[];
   slots: number[];
 };
 
 export function PublicBookingPage() {
-  const { data, loading } = useFetch<Options>('public/booking/options?org=lon-demo');
+  const [searchParams] = useSearchParams();
+  const org = useMemo(() => {
+    const fromQuery = searchParams.get('org')?.trim();
+    if (fromQuery) return fromQuery;
+    return getRememberedSalonSlug() ?? 'lon-demo';
+  }, [searchParams]);
+
+  const { data, loading } = useFetch<Options>(
+    `public/booking/options?org=${encodeURIComponent(org)}`,
+    [org],
+  );
   const [serviceId, setServiceId] = useState('');
   const [slot, setSlot] = useState<number | null>(null);
   const [name, setName] = useState('');
@@ -24,7 +38,7 @@ export function PublicBookingPage() {
     if (!serviceId || slot == null) return;
     const res = await apiFetch('public/booking', {
       method: 'POST',
-      body: JSON.stringify({ name, phone, serviceId, slot }),
+      body: JSON.stringify({ name, phone, serviceId, slot, orgSlug: org }),
     });
     const json = await res.json();
     setDone(true);
@@ -39,8 +53,16 @@ export function PublicBookingPage() {
 
   return (
     <Card className="glass-auth-card !max-w-none">
-      <h1 className="font-display text-xl font-extrabold text-ink">Book at LonSa Studio</h1>
+      <h1 className="font-display text-xl font-extrabold text-ink">
+        Book at {data.orgName ?? 'your salon'}
+      </h1>
       <p className="text-sm text-muted mt-1">{data.branches[0]?.name}</p>
+      <Link
+        to={`/s/${encodeURIComponent(org)}`}
+        className="text-xs text-sky2 font-semibold mt-2 inline-block no-underline"
+      >
+        ← Salon guest app
+      </Link>
       {done ? (
         <p className="mt-6 text-sm form-alert form-alert-success font-medium">{message}</p>
       ) : (

@@ -10,16 +10,18 @@ import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { SearchField } from '@/components/ui/SearchField';
 import { Package, Plus, Scissors, ShoppingCart } from 'lucide-react';
+import { buildServiceCategoryTabLabels } from '@/features/smart-link/serviceCategoryFilters';
+import type { GuestCategoryRow } from '@/features/smart-link/guestCategoryTypes';
 import { useEffect, useMemo, useState } from 'react';
 
 const CAT_COLORS: Record<string, string> = {
-  Hair: '#3598CB',
+  Hair: '#D13095',
   Skin: '#12A594',
-  Makeup: '#7B5CFF',
+  Makeup: '#F7BDD9',
   Nails: '#D13095',
-  Grooming: '#F07B3F',
+  Grooming: '#F472B6',
   Retail: '#D99A00',
-  General: '#3598CB',
+  General: '#D13095',
 };
 
 type CatalogItem = {
@@ -45,8 +47,6 @@ type PosData = {
 
 type StaffData = { staff: { id: string; name: string }[] };
 
-const SERVICE_CATS = ['All', 'Hair', 'Skin', 'Makeup', 'Nails', 'Grooming'] as const;
-
 export function PosPage() {
   const { ready, branchId, branches, orgName, role } = useTenant();
   const branchName = branches.find((b) => b.id === branchId)?.name ?? 'Branch';
@@ -55,6 +55,10 @@ export function PosPage() {
   const path = branchId ? `pos/catalog?branchId=${encodeURIComponent(branchId)}` : '';
   const [reloadKey, setReloadKey] = useState(0);
   const { data, loading, error } = useFetch<PosData>(path, [ready, branchId, reloadKey]);
+  const { data: guestSettings } = useFetch<{ categories?: GuestCategoryRow[] }>(
+    ready ? 'guest/settings' : '',
+    [ready, reloadKey],
+  );
   const { data: staffData } = useFetch<StaffData>(
     branchId ? `staff?branchId=${encodeURIComponent(branchId)}` : '',
     [ready, branchId],
@@ -91,8 +95,10 @@ export function PosPage() {
       const cats = new Set(products.map((p) => p.category || 'Retail'));
       return ['All', ...Array.from(cats).sort()];
     }
-    return [...SERVICE_CATS];
-  }, [shelf, products]);
+    const guestCats = (guestSettings?.categories ?? []) as GuestCategoryRow[];
+    const labels = buildServiceCategoryTabLabels(guestCats, services);
+    return labels.length ? ['All', ...labels] : ['All'];
+  }, [shelf, products, services, guestSettings]);
 
   useEffect(() => {
     if (!categoryTabs.includes(cat)) setCat('All');
@@ -277,7 +283,7 @@ export function PosPage() {
               const color =
                 item.kind === 'product'
                   ? (CAT_COLORS.Retail ?? '#D99A00')
-                  : (CAT_COLORS[item.category] ?? '#3598CB');
+                  : (CAT_COLORS[item.category] ?? '#D13095');
               const inCart = cart.find((l) => l.id === item.id);
               return (
                 <button
@@ -296,7 +302,7 @@ export function PosPage() {
                         className={`chip text-[10px] !py-0.5 ${item.kind === 'product' ? 'st-confirmed' : ''}`}
                         style={
                           item.kind === 'service'
-                            ? { background: 'rgba(53,152,203,.12)', color: '#2a7ba8' }
+                            ? { background: 'rgba(209,48,149,.12)', color: '#be185d' }
                             : undefined
                         }
                       >
@@ -393,7 +399,7 @@ export function PosPage() {
               ))
             ) : (
               <div className="flex flex-col items-center justify-center text-center py-8">
-                <div className="kpi-ic" style={{ '--c': '#3598CB' } as React.CSSProperties}>
+                <div className="kpi-ic" style={{ '--c': '#D13095' } as React.CSSProperties}>
                   <ShoppingCart size={20} />
                 </div>
                 <div className="text-[13px] font-semibold text-ink mt-3">Cart is empty</div>

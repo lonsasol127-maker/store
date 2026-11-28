@@ -1,5 +1,6 @@
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { LonSaLogo } from '@/components/LonSaLogo';
 import { LonSaBackground } from '@/layout/LonSaBackground';
 import { Building2, ClipboardList, Inbox, LogOut } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
@@ -25,7 +26,7 @@ export function PlatformShell() {
       <div className="app-chrome relative z-10 h-full min-h-screen flex">
         <aside className="sidebar w-[250px] shrink-0 flex flex-col">
           <div className="flex items-center gap-3 px-5 h-16 shrink-0">
-            <div className="logo-mark">L</div>
+            <LonSaLogo size="md" />
             <div>
               <div className="sidebar-brand-title">LonSa</div>
               <div className="sidebar-brand-sub">Superadmin</div>
@@ -57,6 +58,12 @@ export function PlatformShell() {
             <h1 className="text-[14px] font-semibold text-ink">Platform console</h1>
           </header>
           <main className="app-main flex-1 overflow-y-auto px-7 py-6 view-enter">
+            <p className="text-[12px] text-muted mb-5 max-w-2xl leading-relaxed">
+              Platform ops only — approve salons and view tenants. Each owner manages guest{' '}
+              <strong className="text-ink">categories</strong>, <strong className="text-ink">services</strong>,{' '}
+              <strong className="text-ink">banners</strong>, and <strong className="text-ink">hours</strong> in their
+              LonSa dashboard under Grow.
+            </p>
             <Outlet />
           </main>
         </div>

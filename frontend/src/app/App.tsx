@@ -53,6 +53,31 @@ const PublicBookingPage = lazy(() =>
 const PublicFeedbackPage = lazy(() =>
   import('@/features/public-feedback/PublicFeedbackPage').then((m) => ({ default: m.PublicFeedbackPage })),
 );
+const CustomerSalonAppPage = lazy(() =>
+  import('@/features/customer-salon-app/CustomerSalonAppPage').then((m) => ({
+    default: m.CustomerSalonAppPage,
+  })),
+);
+const SmartLinkPage = lazy(() =>
+  import('@/features/smart-link/SmartLinkPage').then((m) => ({ default: m.SmartLinkPage })),
+);
+const SmartLinkBannersPage = lazy(() =>
+  import('@/features/smart-link/SmartLinkBannersPage').then((m) => ({ default: m.SmartLinkBannersPage })),
+);
+const SmartLinkTimingsPage = lazy(() =>
+  import('@/features/smart-link/SmartLinkTimingsPage').then((m) => ({ default: m.SmartLinkTimingsPage })),
+);
+const GuestServicesPage = lazy(() =>
+  import('@/features/smart-link/GuestServicesPage').then((m) => ({ default: m.GuestServicesPage })),
+);
+const GuestCategoriesPage = lazy(() =>
+  import('@/features/smart-link/GuestCategoriesPage').then((m) => ({ default: m.GuestCategoriesPage })),
+);
+const SmartLinkGuestRoutesLayout = lazy(() =>
+  import('@/features/smart-link/SmartLinkGuestRoutesLayout').then((m) => ({
+    default: m.SmartLinkGuestRoutesLayout,
+  })),
+);
 
 function ModuleFallback() {
   return <PageLoading />;
@@ -132,6 +157,20 @@ export default function App() {
               }
             />
             <Route
+              path="/smart-link"
+              element={
+                <RequirePermission>
+                  <SmartLinkGuestRoutesLayout />
+                </RequirePermission>
+              }
+            >
+              <Route index element={<SmartLinkPage />} />
+              <Route path="categories" element={<GuestCategoriesPage />} />
+              <Route path="banners" element={<SmartLinkBannersPage />} />
+              <Route path="timings" element={<SmartLinkTimingsPage />} />
+              <Route path="services" element={<GuestServicesPage />} />
+            </Route>
+            <Route
               path="/marketing"
               element={
                 <RequirePermission>
@@ -149,6 +188,8 @@ export default function App() {
             />
           </Route>
         </Route>
+
+        <Route path="/s/:orgSlug" element={<CustomerSalonAppPage />} />
 
         <Route element={<PublicLayout />}>
           <Route path="/book" element={<PublicBookingPage />} />

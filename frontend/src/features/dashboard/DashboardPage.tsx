@@ -1,4 +1,3 @@
-import { RevenueTipsCard } from '@/components/RevenueTipsCard';
 import { Avatar } from '@/components/Avatar';
 import { Card } from '@/components/Card';
 import { CardHeader } from '@/components/CardHeader';
@@ -6,7 +5,9 @@ import { KpiCard } from '@/components/KpiCard';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusChip } from '@/components/StatusChip';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { useTheme } from '@/context/ThemeContext';
 import { useTenant } from '@/context/TenantContext';
+import { kpiAccentFor } from '@/lib/kpiTints';
 import { useFetch } from '@/hooks/useFetch';
 import { displayName, timeGreeting } from '@/lib/greeting';
 import { inr, fmtTime } from '@/lib/format';
@@ -20,6 +21,32 @@ import {
   UserRoundX,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { DashBusinessAdvisor } from '@/features/dashboard/DashBusinessAdvisor';
+import {
+  HourlyActivityChart,
+  RevenueTrendChart,
+  StatusDonutChart,
+  TopServicesChart,
+  type HourlyPoint,
+  type RevenueTrendPoint,
+  type StatusSlice,
+  type TopServiceRow,
+} from '@/features/dashboard/DashboardCharts';
+
+type DashboardSparklines = {
+  revenue: number[];
+  appointments: number[];
+  noShowRate: number[];
+  newCustomers: number[];
+};
+
+type DashboardCharts = {
+  revenueTrend7d: RevenueTrendPoint[];
+  revenueByHour: HourlyPoint[];
+  statusBreakdown: StatusSlice[];
+  topServices: TopServiceRow[];
+  sparklines?: DashboardSparklines;
+};
 
 type DashboardDetail = {
   summary: {
@@ -48,27 +75,56 @@ type DashboardDetail = {
     rating: number | null;
     color: string;
   }[];
+  charts?: DashboardCharts;
 };
+
+const EMPTY_SPARKLINES: DashboardSparklines = {
+  revenue: [],
+  appointments: [],
+  noShowRate: [],
+  newCustomers: [],
+};
+
+const EMPTY_CHARTS: DashboardCharts = {
+  revenueTrend7d: [],
+  revenueByHour: [],
+  statusBreakdown: [],
+  topServices: [],
+  sparklines: EMPTY_SPARKLINES,
+};
+
+const STYLIST_RANK_STYLES = [
+  { avatar: '#4B138E', bar: 'linear-gradient(90deg, #4b138e 0%, #d13095 100%)' },
+  { avatar: '#9D174D', bar: 'linear-gradient(90deg, #d13095 0%, #f472b6 100%)' },
+  { avatar: '#831843', bar: 'linear-gradient(90deg, #f472b6 0%, #f7bdd9 100%)' },
+  { avatar: '#701A75', bar: 'linear-gradient(90deg, #e879a9 0%, #fbcfe8 100%)' },
+  { avatar: '#6E5D82', bar: 'linear-gradient(90deg, #f9a8d4 0%, #fce7f3 100%)' },
+] as const;
 
 function DashBar({
   pct,
-  color = '#3598CB',
+  color = '#D13095',
   height = 6,
+  fill,
 }: {
   pct: number;
   color?: string;
   height?: number;
+  /** CSS background (e.g. gradient) — overrides solid color */
+  fill?: string;
 }) {
   const w = Math.max(pct > 0 ? 4 : 0, Math.min(100, Math.round(pct)));
   return (
     <div className="dash-bar" style={{ height }}>
-      <span style={{ width: `${w}%`, background: color }} />
+      <span style={{ width: `${w}%`, background: fill ?? color }} />
     </div>
   );
 }
 
 export function DashboardPage() {
   const { session } = useAuth();
+  const { resolved } = useTheme();
+  const isDark = resolved === 'dark';
   const { ready, branchId } = useTenant();
   const path = branchId ? `dashboard/detail?branchId=${encodeURIComponent(branchId)}` : '';
   const { data, loading, error } = useFetch<DashboardDetail>(path, [ready, branchId]);
@@ -98,6 +154,8 @@ export function DashboardPage() {
     return <p className="text-[13px] text-hot">Could not load dashboard.</p>;
   }
 
+  const charts = data.charts ?? EMPTY_CHARTS;
+  const spark = charts.sparklines ?? EMPTY_SPARKLINES;
   const maxStylistRev = Math.max(...data.topStylists.map((s) => s.revenue), 1);
   const maxBranchRev = Math.max(...data.branchesPulse.map((b) => b.revenueToday), 1);
   const branchTotal = data.branchesPulse.reduce((s, b) => s + b.revenueToday, 0);
@@ -126,106 +184,90 @@ export function DashboardPage() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 stagger">
+      <div className="dash-kpi-grid grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-5 stagger">
         <KpiCard
           label="Today's revenue"
           value={inr(data.summary.revenueToday)}
           icon={IndianRupee}
-          color="#3598CB"
-          sub={`${data.branch.name} · in-chair & POS`}
+          tint="revenue"
+          color={kpiAccentFor('revenue', isDark)}
+          sparkline={spark.revenue}
         />
         <KpiCard
-          label="Appointments today"
+          label="Appointments"
           value={String(data.summary.bookingsToday)}
           icon={CalendarCheck}
-          color="#7B5CFF"
-          sub="Excluding cancelled"
+          tint="bookings"
+          color={kpiAccentFor('bookings', isDark)}
+          sparkline={spark.appointments}
         />
         <KpiCard
           label="No-show rate"
           value={`${data.summary.noShowRate}%`}
           icon={UserRoundX}
-          color="#D13095"
+          tint="noShow"
+          color={kpiAccentFor('noShow', isDark)}
           good={data.summary.noShowRate < 10}
-          sub="Finished visits today"
+          sparkline={spark.noShowRate}
         />
         <KpiCard
           label="New customers"
           value={String(data.summary.newCustomers)}
           icon={UserRoundPlus}
-          color="#F07B3F"
-          sub="Joined today"
+          tint="customers"
+          color={kpiAccentFor('customers', isDark)}
+          sparkline={spark.newCustomers}
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
-        <Card className="p-5 lg:col-span-2 dash-revenue-card">
-          <CardHeader
-            title="Revenue by branch"
-            subtitle={`Org total today · ${inr(branchTotal)}`}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 mt-4 stagger">
+        <div className="xl:col-span-8">
+          <RevenueTrendChart points={charts.revenueTrend7d} />
+        </div>
+        <div className="xl:col-span-4">
+          <DashBusinessAdvisor
+            noShowRate={data.summary.noShowRate}
+            newCustomers={data.summary.newCustomers}
+            hourly={charts.revenueByHour}
           />
-          <ul className="dash-branch-list">
-            {data.branchesPulse.length === 0 ? (
-              <li className="text-[13px] text-muted py-8 text-center">No revenue recorded yet today.</li>
-            ) : (
-              data.branchesPulse.map((b) => {
-                const pct = (b.revenueToday / maxBranchRev) * 100;
-                const active = b.id === branchId;
-                return (
-                  <li key={b.id} className={active ? 'dash-branch-row is-active' : 'dash-branch-row'}>
-                    <div className="dash-branch-meta">
-                      <span className="dash-branch-name">
-                        {b.name}
-                        {active ? <span className="dash-branch-tag">Viewing</span> : null}
-                      </span>
-                      <span className="dash-branch-amt tabular-nums">{inr(b.revenueToday)}</span>
-                    </div>
-                    <DashBar pct={pct} color={active ? '#3598CB' : '#7B5CFF'} />
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </Card>
-        <RevenueTipsCard servicesDone={data.summary.servicesDone} />
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
-        <Card className="p-5">
-          <CardHeader
-            title="Top stylists"
-            subtitle="Today's chair revenue"
-            action={
-              <Link to="/staff" className="icon-btn" aria-label="Staff">
-                <ArrowUpRight size={16} />
-              </Link>
-            }
-          />
-          <ul className="dash-rank-list">
-            {data.topStylists.length === 0 ? (
-              <li className="text-[13px] text-muted py-6 text-center">No stylist data yet.</li>
-            ) : (
-              data.topStylists.map((s, i) => (
-                <li key={s.name} className="dash-rank-row">
-                  <span className="dash-rank-num">{i + 1}</span>
-                  <Avatar name={s.name} color={s.color} size={34} />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex justify-between gap-2 text-[13px]">
-                      <span className="font-semibold text-ink truncate">{s.name}</span>
-                      <span className="font-semibold tabular-nums shrink-0">{inr(s.revenue)}</span>
-                    </div>
-                    <DashBar pct={(s.revenue / maxStylistRev) * 100} color={s.color} height={5} />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4 stagger">
+        <StatusDonutChart slices={charts.statusBreakdown} />
+        <HourlyActivityChart points={charts.revenueByHour} />
+        <TopServicesChart rows={charts.topServices} />
+      </div>
+
+      {data.branchesPulse.length > 1 ? (
+        <Card className="p-5 mt-4 dash-revenue-card">
+          <CardHeader title="Revenue by branch" subtitle={`Today · ${inr(branchTotal)} total`} />
+          <ul className="dash-branch-list dash-branch-list--grid">
+            {data.branchesPulse.map((b) => {
+              const pct = (b.revenueToday / maxBranchRev) * 100;
+              const active = b.id === branchId;
+              return (
+                <li key={b.id} className={active ? 'dash-branch-row is-active' : 'dash-branch-row'}>
+                  <div className="dash-branch-meta">
+                    <span className="dash-branch-name">
+                      {b.name}
+                      {active ? <span className="dash-branch-tag">Viewing</span> : null}
+                    </span>
+                    <span className="dash-branch-amt tabular-nums">{inr(b.revenueToday)}</span>
                   </div>
+                  <DashBar pct={pct} color={active ? '#D13095' : '#F9A8D4'} />
                 </li>
-              ))
-            )}
+              );
+            })}
           </ul>
         </Card>
+      ) : null}
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
         <Card className="p-5">
           <CardHeader
             title="Up next"
-            subtitle={`${data.upcoming.length} on the floor`}
+            subtitle="Today"
             action={
               <Link to="/calendar" className="icon-btn" aria-label="Calendar">
                 <CalendarCheck size={16} />
@@ -254,29 +296,48 @@ export function DashboardPage() {
           </ul>
         </Card>
 
-        <Card className="p-5">
-          <CardHeader title="Today at a glance" subtitle={data.branch.name} />
-          <dl className="dash-glance">
-            <div className="dash-glance-row">
-              <dt>Revenue (branch)</dt>
-              <dd className="tabular-nums">{inr(data.summary.revenueToday)}</dd>
-            </div>
-            <div className="dash-glance-row">
-              <dt>Visits counted</dt>
-              <dd>{data.summary.servicesDone ?? 0}</dd>
-            </div>
-            <div className="dash-glance-row">
-              <dt>Scheduled today</dt>
-              <dd>{data.summary.bookingsToday}</dd>
-            </div>
-            <div className="dash-glance-row">
-              <dt>Branches live</dt>
-              <dd>{data.branchesPulse.length}</dd>
-            </div>
-          </dl>
-          <p className="text-[11.5px] text-muted mt-4 pt-4 border-t border-[var(--line)] leading-snug">
-            Switch branch in the top bar to compare locations.
-          </p>
+        <Card className="p-5 dash-stylists-panel">
+          <CardHeader
+            title="Top stylists"
+            subtitle="Today"
+            action={
+              <Link to="/staff" className="icon-btn" aria-label="Staff">
+                <ArrowUpRight size={16} />
+              </Link>
+            }
+          />
+          <ul className="dash-rank-list">
+            {data.topStylists.length === 0 ? (
+              <li className="text-[13px] text-muted py-6 text-center">No stylist data yet.</li>
+            ) : (
+              data.topStylists.map((s, i) => {
+                const rank = STYLIST_RANK_STYLES[i] ?? STYLIST_RANK_STYLES[STYLIST_RANK_STYLES.length - 1];
+                const pct = (s.revenue / maxStylistRev) * 100;
+                return (
+                  <li key={s.name} className={`dash-rank-row ${i === 0 ? 'dash-rank-row--lead' : ''}`}>
+                    <span className="dash-rank-num">{i + 1}</span>
+                    <Avatar name={s.name} color={rank.avatar} size={34} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex justify-between gap-2 text-[13px]">
+                        <span className="font-semibold text-ink truncate">{s.name}</span>
+                        <span
+                          className={`font-semibold tabular-nums shrink-0 ${s.revenue > 0 ? 'dash-stylist-rev' : 'text-muted'}`}
+                        >
+                          {inr(s.revenue)}
+                        </span>
+                      </div>
+                      <DashBar
+                        pct={pct}
+                        height={5}
+                        fill={s.revenue > 0 ? rank.bar : undefined}
+                        color="transparent"
+                      />
+                    </div>
+                  </li>
+                );
+              })
+            )}
+          </ul>
         </Card>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { errorHandler } from './Middlewares/errorHandler.js';
 import { corsOptions } from './lib/cors.js';
 import { tenantModel } from './models/index.js';
 import { apiRouter } from './routes/index.js';
+import guestMediaUpload from './routes/guestMediaUpload.js';
 
 export function createApp() {
   const app = express();
@@ -11,6 +12,7 @@ export function createApp() {
   app.set('tenantModel', tenantModel);
 
   app.use(cors(corsOptions()));
+  app.use(guestMediaUpload);
   app.use(express.json({ limit: '512kb' }));
   app.set('etag', 'strong');
 

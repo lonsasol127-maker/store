@@ -1,42 +1,26 @@
+import {
+  appointmentStatusToApi,
+  slotToStartsAtIso,
+} from '../lib/formatters.js';
 import { findOrganizationByIdOrSlug } from '../models/tenantModel.js';
 import * as crmModel from '../models/crmModel.js';
-
-const BOOKING_SLOTS = [10, 10.5, 11, 12, 14, 15.5, 17, 18.5, 19];
+import * as customerVisitService from './customerVisitService.js';
+import * as guestCatalogService from './guestCatalogService.js';
 
 export async function getBookingOptions(orgSlug) {
-  const org = await findOrganizationByIdOrSlug(orgSlug);
-  if (!org) {
-    const err = new Error('Organization not found');
+  const payload = await guestCatalogService.getGuestMerchandising(orgSlug);
+  if (!payload) {
+    const err = new Error(
+      `Salon not found for "${orgSlug}". Open Smart Link in your CRM (Grow → Smart Link) and use that exact URL.`,
+    );
     err.status = 404;
+    err.code = 'ORG_NOT_FOUND';
     throw err;
   }
-
-  const [branches, services, staff] = await Promise.all([
-    crmModel.listBranches(org.id),
-    crmModel.listCatalog(org.id, { servicesOnly: true }),
-    crmModel.listStaffForOrg(org.id),
-  ]);
-
-  return {
-    branches,
-    services: services.slice(0, 12).map((s) => ({
-      id: s.id,
-      name: s.name,
-      category: s.category,
-      price: s.price,
-      durationHours: Number(s.duration_hours ?? 0.5),
-    })),
-    stylists: staff.slice(0, 8).map((s) => ({
-      id: s.id,
-      name: s.profile?.full_name ?? 'Staff',
-      role: s.job_title ?? 'Stylist',
-      color: s.display_color ?? '#3598CB',
-    })),
-    slots: BOOKING_SLOTS,
-  };
+  return payload;
 }
 
-export async function createBooking({ name, phone, serviceId, slot, orgSlug }) {
+export async function createBooking({ name, phone, serviceId, slot, orgSlug, dayOffset = 1 }) {
   if (!name || !phone || !serviceId || slot == null) {
     const err = new Error('Missing booking fields');
     err.status = 400;
@@ -45,17 +29,63 @@ export async function createBooking({ name, phone, serviceId, slot, orgSlug }) {
   }
 
   const org = await findOrganizationByIdOrSlug(orgSlug ?? 'lon-demo');
-  const services = org ? await crmModel.listCatalog(org.id, { servicesOnly: true }) : [];
-  const service = services.find((s) => s.id === serviceId);
+  if (!org) {
+    const err = new Error(`Salon not found for "${orgSlug ?? 'lon-demo'}"`);
+    err.status = 404;
+    err.code = 'ORG_NOT_FOUND';
+    throw err;
+  }
+
+  const branches = await crmModel.listBranches(org.id);
+  const branchId = branches[0]?.id;
+  let staffMemberId = (await crmModel.listStaffForOrg(org.id))[0]?.id;
+  if (!staffMemberId) {
+    staffMemberId = await crmModel.getOwnerMemberIdForOrg(org.id);
+  }
+
+  if (!branchId || !staffMemberId) {
+    const err = new Error('Salon is not ready for online booking yet');
+    err.status = 400;
+    throw err;
+  }
+
+  const item = await crmModel.getCatalogItemById(org.id, serviceId);
+  const serviceName = item?.name ?? String(serviceId);
+  const price = Math.round(Number(item?.price ?? 0));
+  const durationHours = Number(item?.duration_hours ?? 0.5);
+
+  const customer = await customerVisitService.ensureCustomerForCheckout(org.id, branchId, {
+    customerName: name,
+    customerPhone: phone,
+    newCustomer: { fullName: name, phone },
+  });
+
+  const starts_at = slotToStartsAtIso(Number(dayOffset) || 1, slot);
+
+  const row = await crmModel.insertAppointment({
+    org_id: org.id,
+    branch_id: branchId,
+    staff_member_id: staffMemberId,
+    customer_id: customer?.id ?? null,
+    customer_name: customer?.full_name ?? name,
+    service_name: serviceName,
+    catalog_item_id: item?.id ?? null,
+    starts_at,
+    duration_hours: durationHours,
+    status: 'CONFIRMED',
+    price,
+  });
 
   return {
     ok: true,
+    appointmentId: row.id,
     confirmation: {
-      name,
+      name: row.customer_name,
       phone,
-      service: service?.name ?? serviceId,
+      service: serviceName,
       slot,
-      message: 'Booking recorded (connect WhatsApp in production)',
+      status: appointmentStatusToApi(row.status),
+      message: 'Your appointment is confirmed. See you at the salon!',
     },
   };
 }

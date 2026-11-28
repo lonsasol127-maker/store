@@ -1,3 +1,4 @@
+import { LonSaLogo } from '@/components/LonSaLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Link } from 'react-router-dom';
 
@@ -8,7 +9,7 @@ export function PublicSiteHeader({ active }: { active?: Active }) {
     <header className="public-site-header">
       <div className="public-site-header-inner">
         <Link to="/" className="public-site-brand">
-          <span className="logo-mark">L</span>
+          <LonSaLogo size="md" />
           <span className="public-site-brand-text">
             <span className="public-site-brand-name">LonSa</span>
             <span className="public-site-brand-tag">AI Salon OS · India</span>

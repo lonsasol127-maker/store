@@ -16,7 +16,7 @@ function mapStaff(row, rollup) {
     id: row.id,
     name: row.profile?.full_name ?? 'Staff',
     role: row.job_title ?? 'Stylist',
-    color: row.display_color ?? '#3598CB',
+    color: row.display_color ?? '#D13095',
     rating: stats.rating ?? null,
     revenue: day.revenue,
     services: day.services,

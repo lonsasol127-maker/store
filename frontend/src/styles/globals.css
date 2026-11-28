@@ -17,10 +17,16 @@ html {
 
 body,
 .lonsa-app,
-button,
-input,
-select,
-textarea {
+.lonsa-app button,
+.lonsa-app input,
+.lonsa-app select,
+.lonsa-app textarea,
+.auth-shell,
+.auth-shell button,
+.auth-shell input,
+.public-page,
+.public-page button,
+.public-page input {
   font-family: Inter, system-ui, sans-serif;
 }
 

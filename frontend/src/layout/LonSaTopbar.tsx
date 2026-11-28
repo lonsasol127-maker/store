@@ -1,3 +1,4 @@
+import { LonSaLogo } from '@/components/LonSaLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { BranchSwitcher } from '@/layout/BranchSwitcher';
 import { useTenant } from '@/context/TenantContext';
@@ -40,7 +41,7 @@ export function LonSaTopbar({ onMenuClick }: Props) {
           <Menu size={20} />
         </button>
         <div className="topbar-mobile-brand lg:hidden flex items-center gap-2 min-w-0">
-          <div className="logo-mark logo-mark--sm">L</div>
+          <LonSaLogo size="sm" />
           <span className="font-bold text-ink text-[15px] truncate">LonSa</span>
         </div>
       </div>

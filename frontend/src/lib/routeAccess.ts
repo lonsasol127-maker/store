@@ -6,5 +6,10 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   '/staff': 'staff:read',
   '/inventory': 'inventory:read',
   '/marketing': 'marketing:read',
+  '/smart-link': 'marketing:read',
+  '/smart-link/categories': 'marketing:read',
+  '/smart-link/banners': 'marketing:read',
+  '/smart-link/timings': 'marketing:read',
+  '/smart-link/services': 'marketing:read',
   '/ai': 'ai:read',
 };

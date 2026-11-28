@@ -20,6 +20,37 @@ platformAdminApp.get(
 );
 
 platformAdminApp.get(
+  '/organizations/:orgId',
+  asyncHandler(async (req, res) => {
+    res.json({ organization: await platformAdminService.getOrganization(req.params.orgId) });
+  }),
+);
+
+platformAdminApp.patch(
+  '/organizations/:orgId/branding',
+  asyncHandler(async (req, res) => {
+    res.json(await platformAdminService.updateOrganizationBranding(req.params.orgId, req.body ?? {}));
+  }),
+);
+
+platformAdminApp.post(
+  '/organizations/:orgId/logo-upload',
+  asyncHandler(async (req, res) => {
+    const dataUrl = req.body?.dataUrl;
+    if (typeof dataUrl !== 'string' || !dataUrl.trim()) {
+      res.status(400).json({ error: { message: 'dataUrl required' } });
+      return;
+    }
+    try {
+      res.json(await platformAdminService.uploadOrganizationGuestLogo(req.params.orgId, dataUrl.trim()));
+    } catch (err) {
+      const status = err.statusCode === 400 ? 400 : err.status === 404 ? 404 : 500;
+      res.status(status).json({ error: { message: err.message || 'Upload failed' } });
+    }
+  }),
+);
+
+platformAdminApp.get(
   '/access-requests',
   asyncHandler(async (req, res) => {
     const status = String(req.query.status ?? 'PENDING').toUpperCase();

@@ -5,13 +5,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        sky2: '#3598CB',
-        hot: '#D13095',
+        sky2: '#F472B6',
+        hot: '#BE185D',
         surface: 'var(--surface)',
         ink: 'var(--ink)',
-        maroon: '#22101b',
-        violet: '#7B5CFF',
-        orange: '#FF8A4C',
+        maroon: '#2A0A52',
+        violet: '#D13095',
+        mint: '#FDF2F8',
+        orange: '#D13095',
         muted: 'var(--text-muted)',
         secondary: 'var(--text-secondary)',
       },

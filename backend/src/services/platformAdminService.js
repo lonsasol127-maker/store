@@ -1,4 +1,8 @@
+import { guestBrandingFromOrg } from '../lib/orgBranding.js';
 import { getSupabaseAdmin } from '../lib/supabase.js';
+import * as crmModel from '../models/crmModel.js';
+import { invalidateOrganizationLookup } from '../models/tenantModel.js';
+import * as guestMediaService from './guestMediaService.js';
 import * as accessRequestModel from '../models/accessRequestModel.js';
 import * as platformRequestModel from '../models/platformRequestModel.js';
 import { applyApprovedPlatformRequest } from './decidePlatformRequest.js';
@@ -28,16 +32,74 @@ export async function listOrganizations() {
   const sb = getSupabaseAdmin();
   const { data, error } = await sb
     .from('organization')
-    .select('id, name, slug, vertical, created_at')
+    .select('id, name, slug, vertical, created_at, settings')
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map((row) => ({
+  return (data ?? []).map((row) => {
+    const branding = guestBrandingFromOrg(row.settings, row.name);
+    return {
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      vertical: row.vertical,
+      createdAt: row.created_at,
+      logoUrl: branding.logoUrl,
+    };
+  });
+}
+
+export async function getOrganization(orgId) {
+  const row = await crmModel.getOrganizationRow(orgId);
+  if (!row) {
+    const err = new Error('Organization not found');
+    err.status = 404;
+    throw err;
+  }
+  const resolved = guestBrandingFromOrg(row.settings, row.name);
+  const raw =
+    row.settings?.branding && typeof row.settings.branding === 'object' ? row.settings.branding : {};
+  return {
     id: row.id,
     name: row.name,
     slug: row.slug,
     vertical: row.vertical,
-    createdAt: row.created_at,
-  }));
+    branding: {
+      logoUrl: resolved.logoUrl ?? '',
+      wordmarkLine1: typeof raw.wordmarkLine1 === 'string' ? raw.wordmarkLine1 : '',
+      wordmarkLine2: typeof raw.wordmarkLine2 === 'string' ? raw.wordmarkLine2 : '',
+      displayLine1: resolved.wordmarkLine1,
+      displayLine2: resolved.wordmarkLine2,
+    },
+  };
+}
+
+export async function updateOrganizationBranding(orgId, body = {}) {
+  const updated = await crmModel.mergeOrganizationBranding(orgId, {
+    logoUrl: body.logoUrl,
+    wordmarkLine1: body.wordmarkLine1,
+    wordmarkLine2: body.wordmarkLine2,
+  });
+  invalidateOrganizationLookup(updated.id, updated.slug, updated.name);
+  const branding = guestBrandingFromOrg(updated.settings, updated.name);
+  return {
+    id: updated.id,
+    slug: updated.slug,
+    branding: {
+      logoUrl: branding.logoUrl ?? '',
+      wordmarkLine1: branding.wordmarkLine1,
+      wordmarkLine2: branding.wordmarkLine2,
+    },
+  };
+}
+
+export async function uploadOrganizationGuestLogo(orgId, dataUrl) {
+  const row = await crmModel.getOrganizationRow(orgId);
+  if (!row) {
+    const err = new Error('Organization not found');
+    err.status = 404;
+    throw err;
+  }
+  return guestMediaService.uploadOrgGuestImage(orgId, { dataUrl, folder: 'branding' });
 }
 
 export async function listAccessRequests(status) {

@@ -33,6 +33,7 @@ export function corsOptions() {
       'X-Org-Id',
       'X-Branch-Id',
       'X-Dev-Role',
+      'X-Guest-Token',
     ],
     optionsSuccessStatus: 204,
     maxAge: 86_400,

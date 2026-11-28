@@ -155,7 +155,7 @@ export function AppointmentBookModal({ open, onClose, branchId, dayOffset, styli
             <label className="flex items-center gap-2 mt-2 text-[12.5px] text-secondary cursor-pointer select-none">
               <input
                 type="checkbox"
-                className="accent-[#3598CB]"
+                className="accent-[#D13095]"
                 checked={checkInNow}
                 onChange={(e) => setCheckInNow(e.target.checked)}
               />

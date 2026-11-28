@@ -115,13 +115,13 @@ export function StaffPage() {
       />
 
       <div className="staff-stats grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-        <StaffStat label="Team size" value={String(staff.length)} sub="Active on branch" icon={Users} accent="#3598CB" />
+        <StaffStat label="Team size" value={String(staff.length)} sub="Active on branch" icon={Users} accent="#D13095" />
         <StaffStat
           label="Net payroll"
           value={inr(data.payrollTotal)}
           sub="This month"
           icon={IndianRupee}
-          accent="#7B5CFF"
+          accent="#FCEAF3"
         />
         <StaffStat
           label="Chair revenue"
@@ -179,7 +179,7 @@ export function StaffPage() {
                         <div className="staff-card-info min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-ink text-[15px]">{s.name}</span>
-                            <span className="chip" style={{ background: 'rgba(53,152,203,.1)', color: '#2a7ba8' }}>
+                            <span className="chip" style={{ background: 'rgba(209,48,149,.12)', color: '#be185d' }}>
                               {s.role}
                             </span>
                           </div>

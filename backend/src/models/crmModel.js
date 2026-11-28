@@ -28,6 +28,56 @@ export async function getOrgGstin(orgId) {
   return data?.gstin ?? null;
 }
 
+export async function getOrganizationRow(orgId) {
+  const { data, error } = await sb()
+    .from('organization')
+    .select('id, name, slug, vertical, settings')
+    .eq('id', orgId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function mergeOrganizationBranding(orgId, patch) {
+  const row = await getOrganizationRow(orgId);
+  if (!row) {
+    const err = new Error('Organization not found');
+    err.status = 404;
+    throw err;
+  }
+  const settings = row.settings && typeof row.settings === 'object' ? { ...row.settings } : {};
+  const prev = settings.branding && typeof settings.branding === 'object' ? { ...settings.branding } : {};
+
+  if (patch.logoUrl === null || patch.logoUrl === '') {
+    delete prev.logoUrl;
+  } else if (typeof patch.logoUrl === 'string' && patch.logoUrl.trim()) {
+    prev.logoUrl = patch.logoUrl.trim();
+  }
+
+  if (patch.wordmarkLine1 === null || patch.wordmarkLine1 === '') {
+    delete prev.wordmarkLine1;
+  } else if (typeof patch.wordmarkLine1 === 'string' && patch.wordmarkLine1.trim()) {
+    prev.wordmarkLine1 = patch.wordmarkLine1.trim();
+  }
+
+  if (patch.wordmarkLine2 === null || patch.wordmarkLine2 === '') {
+    delete prev.wordmarkLine2;
+  } else if (typeof patch.wordmarkLine2 === 'string' && patch.wordmarkLine2.trim()) {
+    prev.wordmarkLine2 = patch.wordmarkLine2.trim();
+  }
+
+  settings.branding = prev;
+
+  const { data, error } = await sb()
+    .from('organization')
+    .update({ settings, updated_at: new Date().toISOString() })
+    .eq('id', orgId)
+    .select('id, name, slug, vertical, settings')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
 export async function listCustomers(orgId, { q, tier }) {
   let query = sb()
     .from('customer')
@@ -108,6 +158,20 @@ export async function listStaffForOrg(orgId) {
     .order('created_at');
   if (error) throw error;
   return data ?? [];
+}
+
+/** Guest booking fallback when no stylists added yet (common in dev / new salons). */
+export async function getOwnerMemberIdForOrg(orgId) {
+  const { data, error } = await sb()
+    .from('org_member')
+    .select('id')
+    .eq('org_id', orgId)
+    .eq('role', 'OWNER')
+    .order('created_at')
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.id ?? null;
 }
 
 export async function getOrgMember(orgId, memberId) {
@@ -196,6 +260,20 @@ export async function countNewCustomersSince(orgId, sinceIso, branchId = null) {
   const { count, error } = await query;
   if (error) throw error;
   return count ?? 0;
+}
+
+/** Signup timestamps for dashboard sparklines (week range). */
+export async function listCustomerSignupsSince(orgId, sinceIso, toIso, branchId = null) {
+  let query = sb()
+    .from('customer')
+    .select('created_at')
+    .eq('org_id', orgId)
+    .gte('created_at', sinceIso)
+    .lte('created_at', toIso);
+  if (branchId) query = query.eq('branch_id', branchId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data ?? [];
 }
 
 export async function insertCatalogItem(orgId, row) {
@@ -303,6 +381,23 @@ export async function updateCatalogItem(orgId, id, row) {
 export async function deleteCatalogItem(orgId, id) {
   const { error } = await sb().from('catalog_item').delete().eq('org_id', orgId).eq('id', id);
   if (error) throw error;
+}
+
+export async function listAppointmentsForCustomer(orgId, customerId, { from, to, limit = 50 } = {}) {
+  let query = sb()
+    .from('appointment')
+    .select('*')
+    .eq('org_id', orgId)
+    .eq('customer_id', customerId)
+    .order('starts_at', { ascending: false })
+    .limit(limit);
+
+  if (from) query = query.gte('starts_at', from);
+  if (to) query = query.lte('starts_at', to);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data ?? [];
 }
 
 export async function insertAppointment(row) {
