@@ -9,9 +9,11 @@ import { findOrganizationByIdOrSlug } from '../models/tenantModel.js';
 import * as crmModel from '../models/crmModel.js';
 import * as accessRequestService from '../services/accessRequestService.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
 const publicApp = express.Router();
 
+publicApp.use(skipUnlessApiPrefix);
 publicApp.use(requireDatabase);
 
 publicApp.get(

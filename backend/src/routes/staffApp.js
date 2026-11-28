@@ -9,9 +9,11 @@ import { asyncHandler } from '../lib/asyncHandler.js';
 import * as staffMemberService from '../services/staffMemberService.js';
 import * as staffMemberUpdateService from '../services/staffMemberUpdateService.js';
 import * as staffService from '../services/staffService.js';
+import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
 const staffApp = express.Router();
 
+staffApp.use(skipUnlessApiPrefix);
 staffApp.use(verifyToken);
 staffApp.use(requireDatabase);
 staffApp.use(attachTenantContext);

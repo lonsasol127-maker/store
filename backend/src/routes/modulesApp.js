@@ -20,9 +20,11 @@ import * as customerCreateService from '../services/customerCreateService.js';
 import * as customerUpdateService from '../services/customerUpdateService.js';
 import * as notificationsService from '../services/notificationsService.js';
 import * as guestCatalogService from '../services/guestCatalogService.js';
+import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
 const modulesApp = express.Router();
 
+modulesApp.use(skipUnlessApiPrefix);
 modulesApp.use(verifyToken);
 modulesApp.use(requireDatabase);
 modulesApp.use(attachTenantContext);

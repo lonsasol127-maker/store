@@ -6,9 +6,11 @@ import attachTenantContext from '../Middlewares/attachTenantContext.js';
 import requireManagerOrOwner from '../Middlewares/requireManagerOrOwner.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import * as platformRequestService from '../services/platformRequestService.js';
+import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
 const requestsApp = express.Router();
 
+requestsApp.use(skipUnlessApiPrefix);
 requestsApp.use(verifyToken);
 requestsApp.use(requireDatabase);
 requestsApp.use(attachTenantContext);

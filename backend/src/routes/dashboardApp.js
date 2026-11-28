@@ -6,9 +6,11 @@ import { requireDatabase } from '../lib/requireDatabase.js';
 import { resolveBranchId } from '../lib/resolveBranch.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import * as dashboardService from '../services/dashboardService.js';
+import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
 const dashboardApp = express.Router();
 
+dashboardApp.use(skipUnlessApiPrefix);
 dashboardApp.use(verifyToken);
 dashboardApp.use(requireDatabase);
 dashboardApp.use(attachTenantContext);
