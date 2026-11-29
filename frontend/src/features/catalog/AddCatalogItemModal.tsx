@@ -1,11 +1,6 @@
 import { GuestImageField } from '@/components/GuestImageField';
 import { Modal } from '@/components/ui/Modal';
-import {
-  guestParents,
-  guestSlugForService,
-  guestSubsForParent,
-  resolveGuestSlugPicks,
-} from '@/features/smart-link/guestCategoryPickers';
+import { guestParents, resolveGuestSlugPicks } from '@/features/smart-link/guestCategoryPickers';
 import type { GuestCategoryRow } from '@/features/smart-link/guestCategoryTypes';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
@@ -44,7 +39,7 @@ type Props = {
   onCreated: () => void;
   editProduct?: CatalogProductEdit | null;
   editService?: CatalogServiceEdit | null;
-  /** When set (Guest services), main + subcategory dropdowns replace free-text guest slug */
+  /** Guest services: pick platform main category; service name is what customers see */
   guestCategories?: GuestCategoryRow[];
 };
 
@@ -68,16 +63,11 @@ export function AddCatalogItemModal({
   const [durationMin, setDurationMin] = useState('30');
   const [guestCategorySlug, setGuestCategorySlug] = useState('');
   const [guestMainSlug, setGuestMainSlug] = useState('');
-  const [guestSubSlug, setGuestSubSlug] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const guestPickerMode = mode === 'service' && guestCategories !== undefined;
   const guestMainOptions = useMemo(
     () => (guestCategories ? guestParents(guestCategories) : []),
     [guestCategories],
-  );
-  const guestSubOptions = useMemo(
-    () => (guestCategories && guestMainSlug ? guestSubsForParent(guestCategories, guestMainSlug) : []),
-    [guestCategories, guestMainSlug],
   );
   const [sku, setSku] = useState('');
   const [stock, setStock] = useState('0');
@@ -110,11 +100,9 @@ export function AddCatalogItemModal({
       setGuestCategorySlug(slug);
       if (guestCategories?.length) {
         const { mainSlug, subSlug } = resolveGuestSlugPicks(guestCategories, slug);
-        setGuestMainSlug(mainSlug);
-        setGuestSubSlug(subSlug);
+        setGuestMainSlug(mainSlug || subSlug || slug);
       } else {
         setGuestMainSlug('');
-        setGuestSubSlug('');
       }
       setImageUrl(editService.imageUrl ?? '');
       setDescription(editService.description ?? '');
@@ -132,7 +120,6 @@ export function AddCatalogItemModal({
       setDurationMin('30');
       setGuestCategorySlug('');
       setGuestMainSlug('');
-      setGuestSubSlug('');
       setImageUrl('');
     }
     setError(null);
@@ -146,7 +133,6 @@ export function AddCatalogItemModal({
 
   function onGuestMainChange(slug: string) {
     setGuestMainSlug(slug);
-    setGuestSubSlug('');
     const parent = guestCategories?.find((c) => !c.parentSlug && c.slug === slug);
     if (parent) setCategory(parent.label);
   }
@@ -165,19 +151,15 @@ export function AddCatalogItemModal({
     if (mode === 'service') {
       body.durationHours = (Number(durationMin) || 30) / 60;
       body.durationMinutes = Number(durationMin) || 30;
-      const slug = guestPickerMode
-        ? guestSlugForService(guestMainSlug, guestSubSlug)
-        : guestCategorySlug.trim();
+      const slug = guestPickerMode ? guestMainSlug.trim() : guestCategorySlug.trim();
       if (guestPickerMode) {
         if (!guestMainSlug) {
           setLoading(false);
-          setError('Choose a main guest category (add one above if the list is empty).');
-          return;
-        }
-        const subs = guestSubsForParent(guestCategories!, guestMainSlug);
-        if (subs.length > 0 && !guestSubSlug) {
-          setLoading(false);
-          setError('Choose a subcategory under that main category.');
+          setError(
+            guestMainOptions.length === 0
+              ? 'No platform categories yet — ask LonSa Superadmin to add them, then try again.'
+              : 'Choose the main guest category.',
+          );
           return;
         }
       }
@@ -262,52 +244,30 @@ export function AddCatalogItemModal({
         {mode === 'service' ? (
           <>
             {guestPickerMode ? (
-              <div className="grid grid-cols-2 gap-4">
+              <div>
                 {guestMainOptions.length === 0 ? (
-                  <p className="col-span-2 text-[13px] text-muted">
-                    Add a main category and subcategory in the section above, then reopen this form.
+                  <p className="text-[13px] text-muted mb-2">
+                    Platform categories are not available yet. Superadmin adds mains under Platform → Guest categories.
                   </p>
                 ) : null}
-                <div>
-                  <label className="lbl">Guest main category</label>
-                  <select
-                    className="inp"
-                    value={guestMainSlug}
-                    onChange={(e) => onGuestMainChange(e.target.value)}
-                    required={guestMainOptions.length > 0}
-                    disabled={guestMainOptions.length === 0}
-                  >
-                    <option value="">Select main…</option>
-                    {guestMainOptions.map((p) => (
-                      <option key={p.slug} value={p.slug}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="lbl">Guest subcategory</label>
-                  <select
-                    className="inp"
-                    value={guestSubSlug}
-                    onChange={(e) => setGuestSubSlug(e.target.value)}
-                    disabled={!guestMainSlug}
-                    required={guestSubOptions.length > 0}
-                  >
-                    <option value="">
-                      {guestMainSlug
-                        ? guestSubOptions.length
-                          ? 'Select subcategory…'
-                          : 'No subcategories (optional)'
-                        : 'Pick main first'}
+                <label className="lbl">Guest main category</label>
+                <select
+                  className="inp"
+                  value={guestMainSlug}
+                  onChange={(e) => onGuestMainChange(e.target.value)}
+                  required={guestMainOptions.length > 0}
+                  disabled={guestMainOptions.length === 0}
+                >
+                  <option value="">Select main…</option>
+                  {guestMainOptions.map((p) => (
+                    <option key={p.slug} value={p.slug}>
+                      {p.label}
                     </option>
-                    {guestSubOptions.map((s) => (
-                      <option key={s.slug} value={s.slug}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                  ))}
+                </select>
+                <p className="text-[12px] text-muted mt-1">
+                  Service title above is what customers see — no platform subcategory.
+                </p>
               </div>
             ) : null}
             <div>

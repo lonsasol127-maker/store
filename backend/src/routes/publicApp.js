@@ -5,12 +5,14 @@ import * as publicBookingService from '../services/publicBookingService.js';
 import * as guestSalonService from '../services/guestSalonService.js';
 import * as guestCatalogService from '../services/guestCatalogService.js';
 import * as guestSlotService from '../services/guestSlotService.js';
+import * as guestReviewService from '../services/guestReviewService.js';
 import { findOrganizationByIdOrSlug } from '../models/tenantModel.js';
 import * as crmModel from '../models/crmModel.js';
 import * as accessRequestService from '../services/accessRequestService.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
-import { guestBrandingFromOrg } from '../lib/orgBranding.js';
+import { resolveGuestBrandingForApp, DEFAULT_GUEST_APP_SEAL } from '../lib/orgBranding.js';
+import * as platformGuestAppBrandingModel from '../models/platformGuestAppBrandingModel.js';
 
 const publicApp = express.Router();
 
@@ -71,6 +73,22 @@ publicApp.get(
 );
 
 publicApp.post(
+  `${API_PREFIX}/public/guest/reviews/salon`,
+  asyncHandler(async (req, res) => {
+    const orgSlug = String(req.body?.orgSlug ?? req.query.org ?? '');
+    res.status(201).json(await guestReviewService.submitSalonReview(req, orgSlug, req.body ?? {}));
+  }),
+);
+
+publicApp.post(
+  `${API_PREFIX}/public/guest/reviews/visit`,
+  asyncHandler(async (req, res) => {
+    const orgSlug = String(req.body?.orgSlug ?? req.query.org ?? '');
+    res.status(201).json(await guestReviewService.submitVisitReview(req, orgSlug, req.body ?? {}));
+  }),
+);
+
+publicApp.post(
   `${API_PREFIX}/public/guest/bookings`,
   asyncHandler(async (req, res) => {
     const org = String(req.body?.orgSlug ?? req.query.org ?? '');
@@ -126,7 +144,8 @@ publicApp.get(
     const org = await findOrganizationByIdOrSlug(orgKey);
     const slug = org?.slug ?? orgKey;
     const name = org?.name ?? 'Salon';
-    const branding = guestBrandingFromOrg(org?.settings, name);
+    const platformLogo = await platformGuestAppBrandingModel.getPlatformGuestAppLogo(org?.vertical ?? 'SALON');
+    const branding = resolveGuestBrandingForApp(name, platformLogo);
     const short =
       (branding.wordmarkLine2 || branding.wordmarkLine1 || name).replace(/\s+/g, ' ').trim().slice(0, 12) ||
       'Salon';
@@ -134,7 +153,7 @@ publicApp.get(
     const iconSrc =
       typeof branding.logoUrl === 'string' && branding.logoUrl.trim()
         ? branding.logoUrl.trim()
-        : '/brand/lonsa-emblem.png';
+        : DEFAULT_GUEST_APP_SEAL;
 
     const manifest = {
       id: startUrl,
@@ -150,7 +169,7 @@ publicApp.get(
       orientation: 'portrait-primary',
       icons: [
         { src: iconSrc, sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: '/brand/lonsa-emblem.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: DEFAULT_GUEST_APP_SEAL, sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: '/icons/icon-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
       ],
     };

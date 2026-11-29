@@ -517,6 +517,55 @@ body.csa-guest-active #root {
   color: #e05252;
 }
 
+.csa-root {
+  --star: #e8a317;
+}
+
+.acct-field-lbl {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 12px 0 6px;
+}
+
+.acct-input {
+  width: 100%;
+  border: 1px solid rgba(107, 33, 168, 0.12);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink, #18141e);
+  background: #fff;
+}
+
+.csa-rate-stars {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+
+.csa-rate-star-btn {
+  background: none;
+  border: none;
+  font-size: 32px;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+
+.csa-rate-star-btn--sm {
+  font-size: 19px;
+}
+
+.csa-rate-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
 .csa-account-logout-backdrop {
   position: absolute;
   inset: 0;
@@ -551,7 +600,8 @@ body.csa-guest-active #root {
   gap: 10px;
 }
 
-.csa-secondary-cta {
+/* Beat .csa-root button { background: transparent } so labels stay visible */
+.csa-root button.csa-secondary-cta {
   padding: 10px 14px;
   border-radius: 14px;
   border: 1px solid var(--line);
@@ -561,13 +611,19 @@ body.csa-guest-active #root {
   background: #fff;
 }
 
-.csa-logout-confirm {
+.csa-root button.csa-logout-confirm {
   padding: 10px 14px;
   border-radius: 14px;
+  border: 1px solid #c93f3f;
   font-weight: 700;
   font-size: 14px;
-  color: #fff;
+  color: #ffffff;
   background: #e05252;
+  text-shadow: 0 1px 0 rgba(22, 5, 43, 0.12);
+}
+
+.csa-root button.csa-logout-confirm:active {
+  background: #c93f3f;
 }
 
 /* Cart & visits (HTML guest flow) */

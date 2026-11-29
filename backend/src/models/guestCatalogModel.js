@@ -40,27 +40,9 @@ export async function listOrgGuestCategories(orgId) {
   }
 }
 
-/** One-time starter set when a salon has zero categories (e.g. new org). Never refills gaps after owner deletes. */
-export async function ensureOrgGuestCategories(orgId, vertical = 'SALON') {
-  const existing = await listOrgGuestCategories(orgId);
-  if (existing.length > 0) return;
-
-  const platform = await listPlatformCategories(vertical);
-  if (!platform.length) return;
-
-  const rows = platform.map((p) => ({
-    org_id: orgId,
-    platform_category_id: p.id,
-    slug: p.slug,
-    label: p.label,
-    sort_order: p.sort_order,
-    is_visible: true,
-  }));
-  try {
-    await sb().from('org_guest_category').insert(rows);
-  } catch (err) {
-    if (!isMissingTable(err)) throw err;
-  }
+/** @deprecated Guest app uses platform_salon_category directly. */
+export async function ensureOrgGuestCategories(_orgId, _vertical = 'SALON') {
+  /* no-op — categories are platform-wide (Superadmin). */
 }
 
 function mapOrgCategoryRow(r) {
@@ -78,18 +60,46 @@ function mapOrgCategoryRow(r) {
   };
 }
 
-export async function listGuestCategoriesForApp(orgId, _vertical = 'SALON') {
-  const orgRows = await listOrgGuestCategories(orgId);
-  if (!orgRows.length) return [];
+function mapPlatformCategoryRow(r) {
+  return {
+    id: r.slug,
+    slug: r.slug,
+    label: r.label,
+    full: r.full_label ?? r.label,
+    imageUrl: r.image_url ?? null,
+    isPackagesBadge: Boolean(r.is_packages_badge),
+    showInHeader: r.show_in_guest_header ?? true,
+    sortOrder: r.sort_order,
+    parentSlug: r.parent_slug ?? null,
+    subcategories: [],
+  };
+}
 
-  const visible = orgRows.filter((r) => r.is_visible).map(mapOrgCategoryRow);
-  const top = visible.filter((c) => !c.parentSlug && c.showInHeader);
-  for (const t of top) {
-    t.subcategories = visible
-      .filter((c) => c.parentSlug === t.slug)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-  }
-  return top.sort((a, b) => a.sortOrder - b.sortOrder);
+export function mapPlatformCategoryForOwner(r) {
+  return {
+    id: r.id,
+    slug: r.slug,
+    label: r.label,
+    fullLabel: r.full_label ?? r.label,
+    parentSlug: r.parent_slug ?? null,
+    sortOrder: r.sort_order,
+    isVisible: r.is_visible !== false,
+    showInGuestHeader: r.show_in_guest_header !== false,
+    isPackagesBadge: Boolean(r.is_packages_badge),
+    imageUrl: r.image_url ?? '',
+    platformManaged: true,
+  };
+}
+
+export async function listGuestCategoriesForApp(_orgId, vertical = 'SALON') {
+  const platform = await listPlatformCategories(vertical);
+  if (!platform.length) return [];
+
+  const mains = platform
+    .filter((r) => r.is_visible !== false && !r.parent_slug && r.show_in_guest_header !== false)
+    .map(mapPlatformCategoryRow)
+    .map((c) => ({ ...c, subcategories: [] }));
+  return mains.sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 export function mapOrgGuestCategoryForOwner(r) {
@@ -277,7 +287,109 @@ export async function replaceOrgGuestCategories(orgId, categories) {
   return listOrgGuestCategories(orgId);
 }
 
-export async function listServicesByGuestCategory(orgId, slug) {
+function platformCategoryRowFromBody(vertical, body) {
+  const slug = normalizeCategorySlug(body.slug ?? body.label);
+  if (!slug) {
+    const err = new Error('Slug is required');
+    err.status = 400;
+    throw err;
+  }
+  return {
+    vertical: String(vertical ?? 'SALON').toUpperCase(),
+    slug,
+    label: String(body.label ?? slug).trim(),
+    full_label: String(body.fullLabel ?? body.label ?? slug).trim(),
+    parent_slug: null,
+    sort_order: Number(body.sortOrder ?? 0),
+    is_visible: body.isVisible !== false,
+    image_url: body.imageUrl ? String(body.imageUrl).trim() : null,
+    show_in_guest_header: body.showInGuestHeader !== false,
+    is_packages_badge: Boolean(body.isPackagesBadge),
+  };
+}
+
+export async function getPlatformGuestCategory(id) {
+  const { data, error } = await sb().from('platform_salon_category').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!data) {
+    const err = new Error('Category not found');
+    err.status = 404;
+    throw err;
+  }
+  return data;
+}
+
+export async function createPlatformGuestCategory(vertical, body) {
+  const payload = platformCategoryRowFromBody(vertical, body);
+  const { data, error } = await sb().from('platform_salon_category').insert(payload).select('*').single();
+  if (error) {
+    if (error.code === '23505') {
+      const err = new Error('That slug already exists for this vertical.');
+      err.status = 409;
+      throw err;
+    }
+    throw error;
+  }
+  return data;
+}
+
+export async function updatePlatformGuestCategory(id, vertical, body) {
+  const existing = await getPlatformGuestCategory(id);
+  const oldSlug = existing.slug;
+  const payload = platformCategoryRowFromBody(vertical ?? existing.vertical, body);
+  const { vertical: _v, ...patch } = payload;
+  const { data, error } = await sb()
+    .from('platform_salon_category')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select('*')
+    .single();
+  if (error) {
+    if (error.code === '23505') {
+      const err = new Error('That slug already exists for this vertical.');
+      err.status = 409;
+      throw err;
+    }
+    throw error;
+  }
+  if (!existing.parent_slug && oldSlug !== data.slug) {
+    await sb()
+      .from('platform_salon_category')
+      .update({ parent_slug: data.slug, updated_at: new Date().toISOString() })
+      .eq('vertical', data.vertical)
+      .eq('parent_slug', oldSlug);
+  }
+  return data;
+}
+
+export async function deletePlatformGuestCategory(id) {
+  const existing = await getPlatformGuestCategory(id);
+  if (!existing.parent_slug) {
+    const { error: childErr } = await sb()
+      .from('platform_salon_category')
+      .delete()
+      .eq('vertical', existing.vertical)
+      .eq('parent_slug', existing.slug);
+    if (childErr) throw childErr;
+  }
+  const { error } = await sb().from('platform_salon_category').delete().eq('id', id);
+  if (error) throw error;
+  return { id, deleted: true };
+}
+
+export async function listServicesByGuestCategory(orgId, slug, vertical = 'SALON') {
+  const platform = await listPlatformCategories(vertical);
+  const mainSlug = String(slug).toLowerCase();
+  const allowed = new Set([mainSlug]);
+  const mainRow = platform.find((r) => r.slug.toLowerCase() === mainSlug && !r.parent_slug);
+  if (mainRow) {
+    for (const r of platform) {
+      if (r.parent_slug && r.parent_slug.toLowerCase() === mainSlug) {
+        allowed.add(r.slug.toLowerCase());
+      }
+    }
+  }
+
   const { data, error } = await sb()
     .from('catalog_item')
     .select('id, name, price, duration_hours, duration_minutes, image_url, category, guest_category_slug')
@@ -285,12 +397,14 @@ export async function listServicesByGuestCategory(orgId, slug) {
     .eq('item_type', 'SERVICE')
     .order('name');
   if (error) throw error;
-  const needle = String(slug).toLowerCase();
+
+  const mainLabel = mainRow?.label?.trim().toLowerCase() ?? '';
   return (data ?? []).filter((row) => {
     const g = String(row.guest_category_slug ?? '').toLowerCase();
-    if (g === needle) return true;
+    if (g && allowed.has(g)) return true;
+    if (!g && mainLabel && String(row.category ?? '').trim().toLowerCase() === mainLabel) return true;
     const cat = String(row.category ?? '').toLowerCase().replace(/\s+/g, '-');
-    return !g && cat.includes(needle.replace(/-/g, ''));
+    return !g && cat === mainSlug;
   });
 }
 
@@ -385,4 +499,57 @@ export async function replaceFlashBanners(orgId, banners) {
 
 export async function ensureDefaultFlashBanner(_orgId, _salonName) {
   /* Guest hero is owner-only — no auto-seeded promo copy. */
+}
+
+export async function listGuestPackages(orgId, { activeOnly = false } = {}) {
+  try {
+    let q = sb().from('org_guest_package').select('*').eq('org_id', orgId).order('sort_order');
+    if (activeOnly) q = q.eq('is_active', true);
+    const { data, error } = await q;
+    if (error) throw error;
+    return data ?? [];
+  } catch (err) {
+    if (isMissingTable(err)) return [];
+    throw err;
+  }
+}
+
+export async function replaceGuestPackages(orgId, packages) {
+  try {
+    await sb().from('org_guest_package').delete().eq('org_id', orgId);
+    if (!packages.length) return [];
+    const rows = packages.map((p, i) => {
+      const row = {
+        org_id: orgId,
+        title: String(p.title ?? '').trim() || 'Package',
+        subtitle: p.subtitle ?? 'Pick from 2 services',
+        image_url: p.imageUrl ? String(p.imageUrl).trim() : null,
+        discount_label: p.discountLabel?.trim() || 'Upto 20% OFF',
+        duration_minutes: Math.max(15, Number(p.durationMinutes) || 60),
+        sort_order: p.sortOrder ?? i,
+        is_active: p.isActive !== false,
+        show_in_hero: Boolean(p.showInHero),
+        show_in_spotlight: Boolean(p.showInSpotlight ?? p.showInHero),
+        hero_badge_text: p.heroBadgeText?.trim() || null,
+        hero_offer_lines: Array.isArray(p.heroOfferLines) ? p.heroOfferLines : [],
+        variants: Array.isArray(p.variants) ? p.variants : [],
+        addons: Array.isArray(p.addons) ? p.addons : [],
+        updated_at: new Date().toISOString(),
+      };
+      if (p.id && /^[0-9a-f-]{36}$/i.test(String(p.id))) {
+        row.id = p.id;
+      }
+      return row;
+    });
+    const { data, error } = await sb().from('org_guest_package').insert(rows).select('*');
+    if (error) throw error;
+    return data ?? [];
+  } catch (err) {
+    if (isMissingTable(err)) {
+      const e = new Error('Run migration 016_org_guest_packages.sql in Supabase.');
+      e.status = 503;
+      throw e;
+    }
+    throw err;
+  }
 }

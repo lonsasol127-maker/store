@@ -133,6 +133,13 @@
   padding: 3px;
 }
 
+.csa-root .brand-seal-fallback {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f7bdd9;
+  line-height: 1;
+}
+
 .csa-root .brand-divider {
   width: 1px;
   height: 25px;
@@ -535,10 +542,23 @@
 }
 .csa-root .spotlight-kicker {
   font-family: var(--serif);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #5c1a87;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #7c2ae8;
+  text-transform: uppercase;
+}
+.csa-root .spotlight-card-copy {
+  align-items: flex-start;
+  text-align: left;
+  padding: 16px 14px 14px 43%;
+}
+.csa-root .spotlight-offer-strip {
+  background: rgba(255, 253, 249, 0.92);
+  max-width: 100%;
+}
+.csa-root .spotlight-price {
+  font-size: 13.5px;
 }
 .csa-root .flash-pill-sm {
   background: linear-gradient(90deg, #4b138e, #d13095);

@@ -38,44 +38,108 @@ export async function getOrganizationRow(orgId) {
   return data;
 }
 
-export async function mergeOrganizationBranding(orgId, patch) {
+function isMissingTable(error) {
+  return error?.code === '42P01' || /does not exist/i.test(String(error?.message ?? ''));
+}
+
+function mapGuestBrandingRow(data) {
+  if (!data) return null;
+  return {
+    orgId: data.org_id,
+    logoUrl: data.logo_url ?? null,
+    wordmarkLine1: data.wordmark_line1 ?? null,
+    wordmarkLine2: data.wordmark_line2 ?? null,
+    updatedAt: data.updated_at,
+    updatedBy: data.updated_by ?? null,
+  };
+}
+
+export async function getOrgGuestBrandingRow(orgId) {
+  const { data, error } = await sb()
+    .from('org_guest_branding')
+    .select('org_id, logo_url, wordmark_line1, wordmark_line2, updated_at, updated_by')
+    .eq('org_id', orgId)
+    .maybeSingle();
+  if (error) {
+    if (isMissingTable(error)) return null;
+    throw error;
+  }
+  return mapGuestBrandingRow(data);
+}
+
+export async function listOrgGuestBrandingRows(orgIds) {
+  if (!orgIds?.length) return new Map();
+  const { data, error } = await sb()
+    .from('org_guest_branding')
+    .select('org_id, logo_url, wordmark_line1, wordmark_line2, updated_at, updated_by')
+    .in('org_id', orgIds);
+  if (error) {
+    if (isMissingTable(error)) return new Map();
+    throw error;
+  }
+  const map = new Map();
+  for (const row of data ?? []) {
+    map.set(row.org_id, mapGuestBrandingRow(row));
+  }
+  return map;
+}
+
+/** Superadmin: upsert guest header branding (org_guest_branding). */
+export async function mergeOrganizationBranding(orgId, patch, updatedBy = null) {
   const row = await getOrganizationRow(orgId);
   if (!row) {
     const err = new Error('Organization not found');
     err.status = 404;
     throw err;
   }
-  const settings = row.settings && typeof row.settings === 'object' ? { ...row.settings } : {};
-  const prev = settings.branding && typeof settings.branding === 'object' ? { ...settings.branding } : {};
 
+  const existing = (await getOrgGuestBrandingRow(orgId)) ?? {
+    orgId,
+    logoUrl: null,
+    wordmarkLine1: null,
+    wordmarkLine2: null,
+  };
+
+  const next = { ...existing };
   if (patch.logoUrl === null || patch.logoUrl === '') {
-    delete prev.logoUrl;
+    next.logoUrl = null;
   } else if (typeof patch.logoUrl === 'string' && patch.logoUrl.trim()) {
-    prev.logoUrl = patch.logoUrl.trim();
+    next.logoUrl = patch.logoUrl.trim();
   }
-
   if (patch.wordmarkLine1 === null || patch.wordmarkLine1 === '') {
-    delete prev.wordmarkLine1;
+    next.wordmarkLine1 = null;
   } else if (typeof patch.wordmarkLine1 === 'string' && patch.wordmarkLine1.trim()) {
-    prev.wordmarkLine1 = patch.wordmarkLine1.trim();
+    next.wordmarkLine1 = patch.wordmarkLine1.trim();
   }
-
   if (patch.wordmarkLine2 === null || patch.wordmarkLine2 === '') {
-    delete prev.wordmarkLine2;
+    next.wordmarkLine2 = null;
   } else if (typeof patch.wordmarkLine2 === 'string' && patch.wordmarkLine2.trim()) {
-    prev.wordmarkLine2 = patch.wordmarkLine2.trim();
+    next.wordmarkLine2 = patch.wordmarkLine2.trim();
   }
 
-  settings.branding = prev;
+  const payload = {
+    org_id: orgId,
+    logo_url: next.logoUrl,
+    wordmark_line1: next.wordmarkLine1,
+    wordmark_line2: next.wordmarkLine2,
+    updated_at: new Date().toISOString(),
+    updated_by: updatedBy,
+  };
 
-  const { data, error } = await sb()
-    .from('organization')
-    .update({ settings, updated_at: new Date().toISOString() })
-    .eq('id', orgId)
-    .select('id, name, slug, vertical, settings')
-    .single();
-  if (error) throw error;
-  return data;
+  const { error } = await sb().from('org_guest_branding').upsert(payload, { onConflict: 'org_id' });
+  if (error) {
+    if (isMissingTable(error)) {
+      const err = new Error('Run migration 015_org_guest_branding.sql in Supabase.');
+      err.status = 503;
+      throw err;
+    }
+    throw error;
+  }
+
+  return {
+    ...row,
+    guestBranding: next,
+  };
 }
 
 export async function listCustomers(orgId, { q, tier }) {

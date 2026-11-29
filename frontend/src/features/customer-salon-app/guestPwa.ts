@@ -1,3 +1,5 @@
+import { DEFAULT_GUEST_APP_SEAL, effectiveGuestAppSealUrl } from './customerSalonBranding';
+
 const SW_URL = '/sw.js';
 
 export function guestManifestUrl(orgSlug: string) {
@@ -21,12 +23,37 @@ export function applyGuestManifest(orgSlug: string) {
   link.href = href;
 }
 
-export function applyGuestWebAppMeta(salonName: string, themeColor = '#D13095') {
-  document.title = salonName.trim() || 'Salon app';
+function setHeadLink(rel: string, href: string, type?: string) {
+  const selector = rel === 'icon' ? 'link[rel="icon"]' : `link[rel="${rel}"]`;
+  let link = document.querySelector<HTMLLinkElement>(selector);
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = rel;
+    document.head.appendChild(link);
+  }
+  link.href = href;
+  if (type) link.type = type;
+}
+
+/** Per-salon PWA title; tab/install icon uses the shared platform guest logo when provided. */
+export function applyGuestWebAppMeta(
+  salonName: string,
+  opts?: { themeColor?: string; logoUrl?: string | null },
+) {
+  const themeColor = opts?.themeColor ?? '#D13095';
+  const title = salonName.trim() || 'Salon app';
+  document.title = title;
+
   const appleTitle = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
-  if (appleTitle) appleTitle.content = (salonName.trim() || 'Salon').slice(0, 24);
+  if (appleTitle) appleTitle.content = title.slice(0, 24);
+
   const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (theme) theme.content = themeColor;
+
+  const logo = effectiveGuestAppSealUrl(opts?.logoUrl);
+  const isDefault = logo === DEFAULT_GUEST_APP_SEAL;
+  setHeadLink('icon', logo, isDefault ? undefined : 'image/png');
+  setHeadLink('apple-touch-icon', logo);
 }
 
 export function isMobileGuestDevice() {

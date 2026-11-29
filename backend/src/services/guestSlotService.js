@@ -34,7 +34,7 @@ function istNowMinutes() {
   return hour * 60 + minute;
 }
 
-function overlaps(aStart, aDurHours, bStart, bDurHours) {
+export function overlaps(aStart, aDurHours, bStart, bDurHours) {
   const a0 = new Date(aStart).getTime();
   const a1 = a0 + aDurHours * 3600 * 1000;
   const b0 = new Date(bStart).getTime();
@@ -42,13 +42,117 @@ function overlaps(aStart, aDurHours, bStart, bDurHours) {
   return a0 < b1 && b0 < a1;
 }
 
-export async function getAvailableGuestSlots(orgId, branchId, { dayOffset = 0, durationMinutes = 30, staffMemberId } = {}) {
+export async function listActiveAppointmentsForDay(orgId, branchId, dayOffset) {
+  const bounds = istDayBounds(dayOffset);
+  const rows = await crmModel.listAppointmentsForBranch(orgId, branchId, {
+    from: bounds.from,
+    to: bounds.to,
+  });
+  return (rows ?? []).filter((a) => a.status !== 'CANCELLED');
+}
+
+async function listBookableStaffIds(orgId) {
+  const staff = await crmModel.listStaffForOrg(orgId);
+  const ids = staff.map((s) => s.id).filter(Boolean);
+  if (ids.length) return ids;
+  const owner = await crmModel.getOwnerMemberIdForOrg(orgId);
+  return owner ? [owner] : [];
+}
+
+function staffIsFreeForBlock(appointments, staffId, startsAt, durationHours) {
+  return !appointments.some(
+    (a) =>
+      a.staff_member_id === staffId &&
+      overlaps(startsAt, durationHours, a.starts_at, Number(a.duration_hours ?? 0.5)),
+  );
+}
+
+/**
+ * Guest "Any specialist" → first stylist free for the whole visit block.
+ * Named specialist → must be free or 409.
+ */
+export async function resolveStaffForGuestBooking(
+  orgId,
+  branchId,
+  { staffMemberId, dayOffset, slotDecimal, durationHours },
+) {
+  const ids = await listBookableStaffIds(orgId);
+  if (!ids.length) {
+    const err = new Error('No stylist available — add staff in CRM first');
+    err.status = 400;
+    throw err;
+  }
+
+  const startsAt = slotToStartsAtIso(dayOffset, slotDecimal);
+  const appointments = await listActiveAppointmentsForDay(orgId, branchId, dayOffset);
+  const preferred = String(staffMemberId ?? '').trim();
+
+  if (preferred) {
+    if (!ids.includes(preferred)) {
+      const err = new Error('That specialist is not available at this salon');
+      err.status = 400;
+      throw err;
+    }
+    if (!staffIsFreeForBlock(appointments, preferred, startsAt, durationHours)) {
+      const err = new Error(
+        'That time is no longer free for the stylist you chose — pick another slot or specialist',
+      );
+      err.status = 409;
+      throw err;
+    }
+    return preferred;
+  }
+
+  for (const id of ids) {
+    if (staffIsFreeForBlock(appointments, id, startsAt, durationHours)) return id;
+  }
+
+  const err = new Error('No specialist is free at this time — choose another slot');
+  err.status = 409;
+  throw err;
+}
+
+/** Owner calendar — block double-booking the same stylist. */
+export async function assertStaffSlotAvailable(
+  orgId,
+  branchId,
+  staffMemberId,
+  { dayOffset, startHour, durationHours, excludeAppointmentId },
+) {
+  const startsAt =
+    typeof startHour === 'string' && startHour.includes('T')
+      ? startHour
+      : slotToStartsAtIso(Number(dayOffset ?? 0), Number(startHour ?? 10));
+  const appointments = await listActiveAppointmentsForDay(orgId, branchId, dayOffset ?? 0);
+  const filtered = excludeAppointmentId
+    ? appointments.filter((a) => a.id !== excludeAppointmentId)
+    : appointments;
+  if (!staffIsFreeForBlock(filtered, staffMemberId, startsAt, durationHours)) {
+    const err = new Error('This stylist already has an appointment in that time — choose another time or stylist');
+    err.status = 409;
+    throw err;
+  }
+}
+
+export async function getAvailableGuestSlots(
+  orgId,
+  branchId,
+  { dayOffset = 0, durationMinutes = 30, staffMemberId } = {},
+) {
   const bounds = istDayBounds(dayOffset);
   const dow = bounds.date.getDay();
 
   const hours = await guestCatalogModel.getBranchHours(branchId, dow);
   if (!hours || hours.is_closed) {
-    return { closed: true, groups: [], dayLabel: bounds.date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) };
+    return {
+      closed: true,
+      groups: [],
+      dayLabel: bounds.date.toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      }),
+    };
   }
 
   const interval = Number(hours.slot_interval_minutes ?? 30);
@@ -56,14 +160,8 @@ export async function getAvailableGuestSlots(orgId, branchId, { dayOffset = 0, d
   const openMin = timeToMinutes(hours.opens_at);
   const closeMin = timeToMinutes(hours.closes_at);
 
-  const from = bounds.from;
-  const to = bounds.to;
-  let appointments = await crmModel.listAppointmentsForBranch(orgId, branchId, { from, to });
-  appointments = (appointments ?? []).filter((a) => a.status !== 'CANCELLED');
-
-  if (staffMemberId) {
-    appointments = appointments.filter((a) => a.staff_member_id === staffMemberId);
-  }
+  const appointments = await listActiveAppointmentsForDay(orgId, branchId, dayOffset);
+  const staffIds = staffMemberId ? [staffMemberId] : await listBookableStaffIds(orgId);
 
   const slots = [];
   const nowMin = dayOffset === 0 ? istNowMinutes() : -1;
@@ -72,10 +170,13 @@ export async function getAvailableGuestSlots(orgId, branchId, { dayOffset = 0, d
     if (dayOffset === 0 && m <= nowMin) continue;
     const slotDecimal = m / 60;
     const startsAt = slotToStartsAtIso(dayOffset, slotDecimal);
-    const taken = appointments.some((a) =>
-      overlaps(startsAt, durationHours, a.starts_at, Number(a.duration_hours ?? 0.5)),
-    );
-    if (taken) continue;
+
+    const available =
+      staffMemberId != null && String(staffMemberId).length > 0
+        ? staffIsFreeForBlock(appointments, staffMemberId, startsAt, durationHours)
+        : staffIds.some((id) => staffIsFreeForBlock(appointments, id, startsAt, durationHours));
+
+    if (!available) continue;
     slots.push({
       label: formatSlotLabel(slotDecimal),
       value: slotDecimal,
@@ -108,3 +209,5 @@ export async function getAvailableGuestSlots(orgId, branchId, { dayOffset = 0, d
 
   return { closed: false, groups, dayLabel, defaultSlot: slots[0]?.value ?? null };
 }
+
+export { startsAtToSlot, slotToStartsAtIso };

@@ -74,3 +74,35 @@ export async function uploadOrgGuestImage(orgId, { dataUrl, folder = 'catalog' }
   const { data } = sb.storage.from(GUEST_MEDIA_BUCKET).getPublicUrl(path);
   return { publicUrl: data.publicUrl, path };
 }
+
+/**
+ * Platform mains / shared merchandising — no org required (Superadmin).
+ * @param {string} vertical
+ * @param {{ dataUrl: string, folder?: 'catalog' | 'banner' | 'branding' }} opts
+ */
+export async function uploadPlatformGuestImage(vertical, { dataUrl, folder = 'catalog' }) {
+  const v = String(vertical ?? 'SALON').trim().toUpperCase() || 'SALON';
+  const parsed = parseDataUrl(dataUrl);
+  if (!parsed) throw badRequest('Invalid image — use JPEG, PNG, WebP, or GIF (max 2.5 MB)');
+
+  if (parsed.buffer.length > MAX_BYTES) {
+    throw badRequest('Image too large (max 2.5 MB)');
+  }
+
+  const sb = getSupabaseAdmin();
+  await ensurePublicBucket(sb);
+
+  const safeFolder =
+    folder === 'banner' ? 'banner' : folder === 'branding' ? 'branding' : 'catalog';
+  const path = `platform/${v}/${safeFolder}/${crypto.randomUUID()}.${parsed.ext}`;
+
+  const { error } = await sb.storage.from(GUEST_MEDIA_BUCKET).upload(path, parsed.buffer, {
+    contentType: parsed.contentType,
+    upsert: false,
+    cacheControl: '31536000',
+  });
+  if (error) throw new Error(error.message);
+
+  const { data } = sb.storage.from(GUEST_MEDIA_BUCKET).getPublicUrl(path);
+  return { publicUrl: data.publicUrl, path };
+}

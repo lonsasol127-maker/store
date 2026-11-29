@@ -1,6 +1,13 @@
 import { inr } from '@/lib/format';
+import type { GuestPackageDto } from './CustomerPackageSheet';
+import { PackageHeroSlide, PackageSpotlightCard } from './CustomerGuestPackagePromo';
 import { GuestCatalogThumb } from './GuestCatalogThumb';
 import { CustomerSalonPlumHeader } from './CustomerSalonPlumHeader';
+import { CustomerRatingRow } from './CustomerRatingRow';
+import { guestServiceRatingMeta } from './guestServiceRatings';
+import { useGuestCarouselAuto } from './useGuestCarouselAuto';
+
+const HERO_AUTO_MS = 60_000;
 
 type ApiService = {
   id: string;
@@ -34,8 +41,18 @@ type Props = {
   apiServices?: ApiService[];
   guestCategories?: GuestCategory[];
   flashBanners?: FlashBanner[];
+  guestPackages?: GuestPackageDto[];
   cartQtyById: Record<string, number>;
-  onQuickAdd: (item: { id: string; name: string; price: number; imageUrl?: string | null }) => void;
+  packageCartCountByRef: Record<string, number>;
+  onQuickAdd: (item: {
+    id: string;
+    name: string;
+    price: number;
+    imageUrl?: string | null;
+    durationMinutes?: number;
+    packageRefId?: string;
+  }) => void;
+  onPackageOpen?: (pkg: GuestPackageDto) => void;
   onCategoryOpen?: (
     slug: string,
     label: string,
@@ -53,8 +70,11 @@ export function CustomerSalonHomeTab({
   apiServices = [],
   guestCategories = [],
   flashBanners = [],
+  guestPackages = [],
   cartQtyById,
+  packageCartCountByRef,
   onQuickAdd,
+  onPackageOpen,
   onCategoryOpen,
   onAccountClick,
   logoUrl,
@@ -66,7 +86,14 @@ export function CustomerSalonHomeTab({
   for (let i = 0; i < headerCategories.length; i += 4) catPageStarts.push(i);
 
   const activeBanners = flashBanners.filter((b) => b.title?.trim() || b.imageUrl);
+  const heroPackages = guestPackages.filter((p) => p.showInHero);
+  const spotlightPackages = guestPackages.filter((p) => p.showInSpotlight || p.showInHero);
+  const shelfPackages = guestPackages.filter((p) => p.isActive !== false);
+  const heroSlideCount = activeBanners.length + heroPackages.length;
   const services = apiServices.slice(0, 12);
+
+  const heroCarousel = useGuestCarouselAuto(heroSlideCount, HERO_AUTO_MS);
+  const spotlightCarousel = useGuestCarouselAuto(spotlightPackages.length, HERO_AUTO_MS);
 
   return (
     <>
@@ -80,7 +107,7 @@ export function CustomerSalonHomeTab({
       />
 
       <section className="section-hero">
-        {activeBanners.length === 0 ? (
+        {heroSlideCount === 0 ? (
           <div
             className="hero-slide photo-box"
             style={{
@@ -92,11 +119,11 @@ export function CustomerSalonHomeTab({
             }}
           >
             <p className="csa-muted-copy" style={{ textAlign: 'center', maxWidth: 280 }}>
-              No promos yet — your salon adds hero slides in LonSa → Guest banners.
+              No promos yet — add hero slides under Guest banners or package hero promos under Guest packages.
             </p>
           </div>
         ) : (
-          <div className="hero-track no-scrollbar">
+          <div ref={heroCarousel.trackRef} className="hero-track no-scrollbar">
             {activeBanners.map((banner, i) => (
               <div key={`${banner.title}-${i}`} className="hero-slide photo-box">
                 {banner.imageUrl ? (
@@ -153,12 +180,15 @@ export function CustomerSalonHomeTab({
                 </div>
               </div>
             ))}
+            {heroPackages.map((pkg) => (
+              <PackageHeroSlide key={pkg.id} pkg={pkg} onOpen={(p) => onPackageOpen?.(p)} />
+            ))}
           </div>
         )}
-        {activeBanners.length > 1 ? (
+        {heroSlideCount > 1 ? (
           <div className="dots-row" aria-hidden>
-            {activeBanners.map((_, i) => (
-              <span key={i} className={`dot ${i === 0 ? 'active' : ''}`} />
+            {Array.from({ length: heroSlideCount }).map((_, i) => (
+              <span key={i} className={`dot ${i === heroCarousel.activeIndex ? 'active' : ''}`} />
             ))}
           </div>
         ) : null}
@@ -167,7 +197,7 @@ export function CustomerSalonHomeTab({
       <section className="section-cats">
         {headerCategories.length === 0 ? (
           <p className="csa-muted-copy" style={{ padding: '12px 16px' }}>
-            Categories appear here after your salon publishes them in Guest categories.
+            Categories appear here after LonSa assigns platform categories and your salon maps services to them.
           </p>
         ) : (
           <>
@@ -216,6 +246,64 @@ export function CustomerSalonHomeTab({
         )}
       </section>
 
+      {spotlightPackages.length > 0 ? (
+        <section className="section-spotlight">
+          <div ref={spotlightCarousel.trackRef} className="spotlight-track no-scrollbar">
+            {spotlightPackages.map((pkg) => (
+              <PackageSpotlightCard key={`spot-${pkg.id}`} pkg={pkg} onOpen={(p) => onPackageOpen?.(p)} />
+            ))}
+          </div>
+          {spotlightPackages.length > 1 ? (
+            <div className="dots-row" aria-hidden>
+              {spotlightPackages.map((_, i) => (
+                <span key={i} className={`dot ${i === spotlightCarousel.activeIndex ? 'active' : ''}`} />
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {shelfPackages.length > 0 ? (
+        <section className="section-shelf" id="packages-section">
+          <div className="shelf-head">
+            <h2>Packages</h2>
+            {shelfPackages[0]?.discountLabel ? (
+              <span className="mint-badge">{shelfPackages[0].discountLabel}</span>
+            ) : null}
+          </div>
+          <div className="shelf-track no-scrollbar">
+            {shelfPackages.map((pkg) => {
+              const count = packageCartCountByRef[pkg.id] ?? 0;
+              return (
+                <article key={pkg.id} className="pkg-card">
+                  <div
+                    className="pkg-photo-wrap photo-box"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onPackageOpen?.(pkg)}
+                    onKeyDown={(e) => e.key === 'Enter' && onPackageOpen?.(pkg)}
+                  >
+                    <div className="bg-photo">
+                      <GuestCatalogThumb imageUrl={pkg.imageUrl} label={pkg.title} />
+                    </div>
+                    {pkg.discountLabel ? <span className="pkg-green-pill">{pkg.discountLabel}</span> : null}
+                  </div>
+                  <h3 className="card-title-2l">{pkg.title}</h3>
+                  {pkg.subtitle ? <p className="card-sub">{pkg.subtitle}</p> : null}
+                  <button
+                    type="button"
+                    className={`btn-customise ${count > 0 ? 'in-cart' : ''}`}
+                    onClick={() => onPackageOpen?.(pkg)}
+                  >
+                    {count > 0 ? `Customise (${count})` : 'Customise'}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       {services.length > 0 ? (
         <section className="section-shelf">
           <div className="shelf-head">
@@ -232,11 +320,16 @@ export function CustomerSalonHomeTab({
                     </div>
                   </div>
                   <h3 className="card-title-2l">{svc.name}</h3>
-                  {svc.durationMinutes ? (
-                    <div className="rating-row">
-                      <span className="cnt">{svc.durationMinutes} min</span>
-                    </div>
-                  ) : null}
+                  {(() => {
+                    const { rating, reviews } = guestServiceRatingMeta(svc.id);
+                    return (
+                      <CustomerRatingRow
+                        rating={rating}
+                        reviews={reviews}
+                        suffix={svc.durationMinutes ? `${svc.durationMinutes} min` : undefined}
+                      />
+                    );
+                  })()}
                   <div className="price-action-row">
                     <span className="starting-price">From {inr(svc.price)}</span>
                     {qty > 0 ? (

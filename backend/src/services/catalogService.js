@@ -1,4 +1,6 @@
 import * as crmModel from '../models/crmModel.js';
+const { getOrganizationRow } = crmModel;
+import { parseServiceImportRecords, resolveMainCategoryMaps } from '../lib/serviceImportRows.js';
 
 const SERVICE_TYPES = new Set(['SERVICE', 'PROCEDURE', 'PACKAGE', 'ADDON']);
 const PRODUCT_TYPES = new Set(['PRODUCT']);
@@ -89,6 +91,90 @@ export async function listCatalogServices(orgId) {
     imageUrl: s.image_url ?? '',
     description: typeof s.metadata?.description === 'string' ? s.metadata.description : '',
   }));
+}
+
+export async function bulkImportServices(orgId, payload) {
+  const orgRow = await getOrganizationRow(orgId);
+  const vertical = orgRow?.vertical ?? 'SALON';
+  const { mainsBySlug, mainsByLabel } = await resolveMainCategoryMaps(vertical);
+
+  let records = payload?.records;
+  if (!Array.isArray(records) && Array.isArray(payload?.items)) {
+    records = null;
+  }
+
+  let items = [];
+  let parseErrors = [];
+
+  if (Array.isArray(payload?.items)) {
+    for (const i of payload.items) {
+      const name = String(i.name ?? '').trim();
+      if (!name) {
+        parseErrors.push({ message: 'Missing service name' });
+        continue;
+      }
+      const mainRaw = String(i.guestMainSlug ?? i.guestCategorySlug ?? '').trim();
+      let guestCategorySlug = '';
+      if (mainRaw) {
+        const key = mainRaw.toLowerCase().replace(/\s+/g, '-');
+        if (mainsBySlug.has(key)) guestCategorySlug = key;
+        else if (mainsByLabel.has(mainRaw.toLowerCase())) guestCategorySlug = mainsByLabel.get(mainRaw.toLowerCase());
+        else {
+          parseErrors.push({ name, message: `Unknown main category “${mainRaw}”` });
+          continue;
+        }
+      } else {
+        parseErrors.push({ name, message: 'guestMainSlug required' });
+        continue;
+      }
+      const main = mainsBySlug.get(guestCategorySlug);
+      const durationMinutes = Math.max(15, Math.round(Number(i.durationMinutes) || 30));
+      items.push({
+        itemType: 'SERVICE',
+        name,
+        price: Math.round(Number(i.price) || 0),
+        durationMinutes,
+        durationHours: durationMinutes / 60,
+        guestCategorySlug,
+        imageUrl: i.imageUrl ? String(i.imageUrl).trim() : undefined,
+        description: i.description != null ? String(i.description).trim() : '',
+        category: i.category ? String(i.category).trim() : main?.label ?? 'Hair',
+      });
+    }
+  } else if (Array.isArray(records)) {
+    const parsed = parseServiceImportRecords(records, { mainsBySlug, mainsByLabel });
+    items = parsed.items;
+    parseErrors = parsed.errors;
+  } else {
+    const err = new Error('Send items[] or records[][]');
+    err.status = 400;
+    throw err;
+  }
+
+  if (!items.length && parseErrors.length) {
+    const err = new Error('No valid rows to import');
+    err.status = 400;
+    err.details = parseErrors;
+    throw err;
+  }
+
+  const created = [];
+  const errors = [...parseErrors];
+
+  for (const item of items) {
+    try {
+      if (!item.guestCategorySlug) {
+        errors.push({ name: item.name, message: 'guestMainSlug required' });
+        continue;
+      }
+      const row = await createCatalogItem(orgId, item);
+      created.push({ id: row.id, name: item.name });
+    } catch (e) {
+      errors.push({ name: item.name, message: e.message ?? 'Failed' });
+    }
+  }
+
+  return { createdCount: created.length, created, errors };
 }
 
 export async function deleteCatalogItem(orgId, id) {

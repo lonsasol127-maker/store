@@ -1,8 +1,9 @@
-import { guestBrandingFromOrg } from '../lib/orgBranding.js';
+import { resolveGuestBranding } from '../lib/orgBranding.js';
 import { getSupabaseAdmin } from '../lib/supabase.js';
 import * as crmModel from '../models/crmModel.js';
 import { invalidateOrganizationLookup } from '../models/tenantModel.js';
 import * as guestMediaService from './guestMediaService.js';
+import * as platformGuestAppBrandingModel from '../models/platformGuestAppBrandingModel.js';
 import * as accessRequestModel from '../models/accessRequestModel.js';
 import * as platformRequestModel from '../models/platformRequestModel.js';
 import { applyApprovedPlatformRequest } from './decidePlatformRequest.js';
@@ -35,17 +36,26 @@ export async function listOrganizations() {
     .select('id, name, slug, vertical, created_at, settings')
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map((row) => {
-    const branding = guestBrandingFromOrg(row.settings, row.name);
-    return {
-      id: row.id,
-      name: row.name,
-      slug: row.slug,
-      vertical: row.vertical,
-      createdAt: row.created_at,
-      logoUrl: branding.logoUrl,
-    };
-  });
+  const orgRows = data ?? [];
+  return orgRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    vertical: row.vertical,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function getGuestAppBranding(vertical = 'SALON') {
+  return platformGuestAppBrandingModel.getPlatformGuestAppBranding(vertical);
+}
+
+export async function saveGuestAppBranding(vertical, { logoUrl }, reviewerId = null) {
+  return platformGuestAppBrandingModel.upsertPlatformGuestAppLogo(vertical, logoUrl, reviewerId);
+}
+
+export async function uploadGuestAppBrandingLogo(vertical, dataUrl) {
+  return guestMediaService.uploadPlatformGuestImage(vertical, { dataUrl, folder: 'branding' });
 }
 
 export async function getOrganization(orgId) {
@@ -55,51 +65,44 @@ export async function getOrganization(orgId) {
     err.status = 404;
     throw err;
   }
-  const resolved = guestBrandingFromOrg(row.settings, row.name);
-  const raw =
-    row.settings?.branding && typeof row.settings.branding === 'object' ? row.settings.branding : {};
+  const platformLogo = await platformGuestAppBrandingModel.getPlatformGuestAppLogo(row.vertical ?? 'SALON');
+  const resolved = resolveGuestBranding(
+    { logoUrl: platformLogo, wordmarkLine1: null, wordmarkLine2: null },
+    row.name,
+    row.settings,
+  );
   return {
     id: row.id,
     name: row.name,
     slug: row.slug,
     vertical: row.vertical,
     branding: {
-      logoUrl: resolved.logoUrl ?? '',
-      wordmarkLine1: typeof raw.wordmarkLine1 === 'string' ? raw.wordmarkLine1 : '',
-      wordmarkLine2: typeof raw.wordmarkLine2 === 'string' ? raw.wordmarkLine2 : '',
+      logoUrl: platformLogo ?? '',
+      wordmarkLine1: '',
+      wordmarkLine2: '',
       displayLine1: resolved.wordmarkLine1,
       displayLine2: resolved.wordmarkLine2,
     },
   };
 }
 
-export async function updateOrganizationBranding(orgId, body = {}) {
-  const updated = await crmModel.mergeOrganizationBranding(orgId, {
-    logoUrl: body.logoUrl,
-    wordmarkLine1: body.wordmarkLine1,
-    wordmarkLine2: body.wordmarkLine2,
-  });
-  invalidateOrganizationLookup(updated.id, updated.slug, updated.name);
-  const branding = guestBrandingFromOrg(updated.settings, updated.name);
-  return {
-    id: updated.id,
-    slug: updated.slug,
-    branding: {
-      logoUrl: branding.logoUrl ?? '',
-      wordmarkLine1: branding.wordmarkLine1,
-      wordmarkLine2: branding.wordmarkLine2,
-    },
-  };
+/** @deprecated Per-org branding removed — use saveGuestAppBranding / PATCH /admin/guest-app-branding. */
+export async function updateOrganizationBranding(orgId, body = {}, reviewerId = null) {
+  if (body.logoUrl != null) {
+    const row = await crmModel.getOrganizationRow(orgId);
+    if (!row) {
+      const err = new Error('Organization not found');
+      err.status = 404;
+      throw err;
+    }
+    await saveGuestAppBranding(row.vertical ?? 'SALON', { logoUrl: body.logoUrl }, reviewerId);
+  }
+  return getOrganization(orgId);
 }
 
-export async function uploadOrganizationGuestLogo(orgId, dataUrl) {
-  const row = await crmModel.getOrganizationRow(orgId);
-  if (!row) {
-    const err = new Error('Organization not found');
-    err.status = 404;
-    throw err;
-  }
-  return guestMediaService.uploadOrgGuestImage(orgId, { dataUrl, folder: 'branding' });
+/** @deprecated Use POST /admin/guest-app-branding/logo-upload */
+export async function uploadOrganizationGuestLogo(_orgId, dataUrl) {
+  return uploadGuestAppBrandingLogo('SALON', dataUrl);
 }
 
 export async function listAccessRequests(status) {

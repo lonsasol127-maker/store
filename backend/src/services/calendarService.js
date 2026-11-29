@@ -8,6 +8,7 @@ import {
 import { getBranchPricingFactor } from '../lib/resolveBranch.js';
 import * as crmModel from '../models/crmModel.js';
 import * as customerVisitService from './customerVisitService.js';
+import { assertStaffSlotAvailable } from './guestSlotService.js';
 
 function mapStaff(row, rollup) {
   const stats = row.stats ?? {};
@@ -132,6 +133,12 @@ export async function createAppointment(orgId, branchId, body) {
   const dayOffset = Number(body.dayOffset ?? 0);
   const start =
     body.startsAt ?? slotToStartsAtIso(dayOffset, body.start ?? body.startHour ?? 10);
+
+  await assertStaffSlotAvailable(orgId, branchId, staffMemberId, {
+    dayOffset,
+    startHour: start,
+    durationHours,
+  });
 
   const row = {
     org_id: orgId,

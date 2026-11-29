@@ -47,6 +47,21 @@ const PlatformOrganizationsPage = lazy(() =>
 const PlatformRequestsPage = lazy(() =>
   import('@/features/platform/PlatformRequestsPage').then((m) => ({ default: m.PlatformRequestsPage })),
 );
+const PlatformGuestCategoriesPage = lazy(() =>
+  import('@/features/platform/PlatformGuestCategoriesPage').then((m) => ({
+    default: m.PlatformGuestCategoriesPage,
+  })),
+);
+const PlatformServiceSuggestionsPage = lazy(() =>
+  import('@/features/platform/PlatformServiceSuggestionsPage').then((m) => ({
+    default: m.PlatformServiceSuggestionsPage,
+  })),
+);
+const PlatformGuestBrandingPage = lazy(() =>
+  import('@/features/platform/PlatformGuestBrandingPage').then((m) => ({
+    default: m.PlatformGuestBrandingPage,
+  })),
+);
 const PublicBookingPage = lazy(() =>
   import('@/features/public-booking/PublicBookingPage').then((m) => ({ default: m.PublicBookingPage })),
 );
@@ -69,6 +84,9 @@ const SmartLinkTimingsPage = lazy(() =>
 );
 const GuestServicesPage = lazy(() =>
   import('@/features/smart-link/GuestServicesPage').then((m) => ({ default: m.GuestServicesPage })),
+);
+const GuestPackagesPage = lazy(() =>
+  import('@/features/smart-link/GuestPackagesPage').then((m) => ({ default: m.GuestPackagesPage })),
 );
 const GuestCategoriesPage = lazy(() =>
   import('@/features/smart-link/GuestCategoriesPage').then((m) => ({ default: m.GuestCategoriesPage })),
@@ -101,6 +119,9 @@ export default function App() {
             <Route path="access-requests" element={<PlatformAccessRequestsPage />} />
             <Route path="organizations" element={<PlatformOrganizationsPage />} />
             <Route path="platform-requests" element={<PlatformRequestsPage />} />
+            <Route path="guest-categories" element={<PlatformGuestCategoriesPage />} />
+            <Route path="service-suggestions" element={<PlatformServiceSuggestionsPage />} />
+            <Route path="guest-branding" element={<PlatformGuestBrandingPage />} />
           </Route>
         </Route>
 
@@ -169,6 +190,7 @@ export default function App() {
               <Route path="banners" element={<SmartLinkBannersPage />} />
               <Route path="timings" element={<SmartLinkTimingsPage />} />
               <Route path="services" element={<GuestServicesPage />} />
+              <Route path="packages" element={<GuestPackagesPage />} />
             </Route>
             <Route
               path="/marketing"

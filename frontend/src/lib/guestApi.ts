@@ -81,13 +81,51 @@ export async function fetchGuestAppointments(orgSlug: string, guestToken: string
   if (!res.ok) {
     throw new Error(json.message ?? json.error?.message ?? 'Could not load appointments');
   }
-  return json as { appointments: GuestAppointmentDto[]; customer?: { full_name?: string } };
+  return json as {
+    appointments: GuestAppointmentDto[];
+    visitRatings?: Record<string, number>;
+    customer?: { full_name?: string };
+  };
+}
+
+export async function submitGuestSalonReview(
+  orgSlug: string,
+  guestToken: string,
+  body: { stars: number; tags?: string[]; note?: string },
+) {
+  const res = await publicGuestFetch(
+    'public/guest/reviews/salon',
+    { method: 'POST', body: JSON.stringify({ orgSlug, ...body }) },
+    guestToken,
+  );
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.error?.message ?? 'Could not save review');
+  }
+  return json as { ok: boolean };
+}
+
+export async function submitGuestVisitReview(
+  orgSlug: string,
+  guestToken: string,
+  body: { appointmentId: string; stars: number },
+) {
+  const res = await publicGuestFetch(
+    'public/guest/reviews/visit',
+    { method: 'POST', body: JSON.stringify({ orgSlug, ...body }) },
+    guestToken,
+  );
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.error?.message ?? 'Could not save rating');
+  }
+  return json as { ok: boolean };
 }
 
 export async function submitGuestCartBooking(
   orgSlug: string,
   guestToken: string,
-  items: { id: string; name: string; price: number; qty: number }[],
+  items: { id: string; name: string; price: number; qty: number; durationMinutes?: number }[],
   opts?: {
     branchId?: string;
     dayOffset?: number;

@@ -21,6 +21,8 @@ type Props = {
   editRow?: GuestCategoryRow | null;
   onClose: () => void;
   onSave: (row: GuestCategoryRow) => void | Promise<void> | Promise<boolean>;
+  imageUploadTarget?: 'tenant' | 'platform';
+  vertical?: string;
 };
 
 export function AddGuestCategoryModal({
@@ -31,6 +33,8 @@ export function AddGuestCategoryModal({
   editRow,
   onClose,
   onSave,
+  imageUploadTarget = 'tenant',
+  vertical = 'SALON',
 }: Props) {
   const isSub = mode === 'sub';
   const isEdit = Boolean(editRow?.id || editRow?.slug);
@@ -205,7 +209,14 @@ export function AddGuestCategoryModal({
           />
         </div>
 
-        <GuestImageField label="Circle / card image" value={imageUrl} onChange={setImageUrl} uploadFolder="catalog" />
+        <GuestImageField
+          label="Circle / card image"
+          value={imageUrl}
+          onChange={setImageUrl}
+          uploadFolder="catalog"
+          uploadTarget={imageUploadTarget}
+          vertical={vertical}
+        />
 
         <div className="flex flex-wrap gap-4 text-sm text-muted">
           <label className="flex items-center gap-2">

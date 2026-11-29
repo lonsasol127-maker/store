@@ -276,6 +276,36 @@ modulesApp.get(
 );
 
 modulesApp.get(
+  `${API_PREFIX}/ai/service-suggestions`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      const mainSlug = String(req.query.mainSlug ?? '').trim();
+      res.json(await aiService.getServiceSuggestionsForMain(mainSlug));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not load suggestions' } });
+    }
+  }),
+);
+
+modulesApp.post(
+  `${API_PREFIX}/catalog/services/bulk`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      res.json(await catalogService.bulkImportServices(req.context.orgId, req.body ?? {}));
+    } catch (e) {
+      res.status(e.status ?? 500).json({
+        error: {
+          message: e.message ?? 'Import failed',
+          details: e.details,
+        },
+      });
+    }
+  }),
+);
+
+modulesApp.get(
   `${API_PREFIX}/guest/settings`,
   requireManagerOrOwner,
   asyncHandler(async (req, res) => {
@@ -340,6 +370,15 @@ modulesApp.put(
   asyncHandler(async (req, res) => {
     const banners = Array.isArray(req.body?.banners) ? req.body.banners : [];
     res.json({ flashBanners: await guestCatalogService.saveOwnerFlashBanners(req.context.orgId, banners) });
+  }),
+);
+
+modulesApp.put(
+  `${API_PREFIX}/guest/packages`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    const packages = Array.isArray(req.body?.packages) ? req.body.packages : [];
+    res.json({ packages: await guestCatalogService.saveOwnerGuestPackages(req.context.orgId, packages) });
   }),
 );
 

@@ -8,6 +8,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   CalendarDays,
   Clock,
+  Gift,
   Image,
   LayoutDashboard,
   LogOut,
@@ -47,6 +48,7 @@ type NavItem = {
 const grow: NavItem[] = [
   { to: '/smart-link', label: 'Smart Link', icon: Link2, ownerManagerOnly: true },
   { to: '/smart-link/banners', label: 'Guest banners', icon: Image, ownerManagerOnly: true },
+  { to: '/smart-link/packages', label: 'Guest packages', icon: Gift, ownerManagerOnly: true },
   { to: '/smart-link/timings', label: 'Opening hours', icon: Clock, ownerManagerOnly: true },
   { to: '/smart-link/services', label: 'Guest services', icon: Scissors, ownerManagerOnly: true },
   { to: '/marketing', label: 'Marketing', icon: Megaphone },
@@ -154,7 +156,13 @@ function AppShellInner() {
                 {branchCount > 0 ? ` · ${branchCount} branch${branchCount === 1 ? '' : 'es'}` : ''}
               </div>
             </div>
-            <button type="button" className="icon-btn shrink-0 sidebar-logout" title="Log out" onClick={logout}>
+            <button
+              type="button"
+              className="icon-btn shrink-0 sidebar-logout"
+              title="Log out"
+              aria-label="Log out"
+              onClick={() => void logout()}
+            >
               <LogOut size={17} strokeWidth={1.75} />
             </button>
           </div>

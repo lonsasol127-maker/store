@@ -10,6 +10,8 @@ export type CartLine = {
   price: number;
   qty: number;
   imageUrl?: string | null;
+  durationMinutes?: number;
+  packageRefId?: string;
 };
 
 export type GuestAppointment = {
@@ -27,6 +29,28 @@ export type GuestAppointment = {
   refCode?: string;
 };
 
+export type GuestProfile = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  gender: string;
+  dob: string;
+};
+
+export const EMPTY_GUEST_PROFILE: GuestProfile = {
+  firstName: '',
+  lastName: '',
+  email: '',
+  gender: '',
+  dob: '',
+};
+
+export function isGuestProfileComplete(p: GuestProfile): boolean {
+  return Boolean(
+    p.firstName.trim() && p.lastName.trim() && p.email.trim() && p.gender.trim() && p.dob.trim(),
+  );
+}
+
 export type CustomerSalonState = {
   authenticated: boolean;
   phone: string;
@@ -38,6 +62,11 @@ export type CustomerSalonState = {
   cart: CartLine[];
   appointments: GuestAppointment[];
   schedule: GuestCartSchedule;
+  profile: GuestProfile;
+  loyaltyPts: number;
+  /** Stars 1–5 for past visits (by appointment id). */
+  visitRatings: Record<string, number>;
+  profileBonusClaimed: boolean;
 };
 
 const DEFAULT_STATE: CustomerSalonState = {
@@ -51,6 +80,10 @@ const DEFAULT_STATE: CustomerSalonState = {
   cart: [],
   appointments: [],
   schedule: { ...DEFAULT_GUEST_SCHEDULE },
+  profile: { ...EMPTY_GUEST_PROFILE },
+  loyaltyPts: 480,
+  visitRatings: {},
+  profileBonusClaimed: false,
 };
 
 function storageKey(orgSlug: string) {
@@ -70,6 +103,13 @@ export function loadCustomerSalonState(orgSlug: string): CustomerSalonState {
       schedule: parsed.schedule
         ? { ...DEFAULT_GUEST_SCHEDULE, ...parsed.schedule }
         : { ...DEFAULT_GUEST_SCHEDULE },
+      profile: parsed.profile ? { ...EMPTY_GUEST_PROFILE, ...parsed.profile } : { ...EMPTY_GUEST_PROFILE },
+      loyaltyPts: typeof parsed.loyaltyPts === 'number' ? parsed.loyaltyPts : 480,
+      visitRatings:
+        parsed.visitRatings && typeof parsed.visitRatings === 'object'
+          ? (parsed.visitRatings as Record<string, number>)
+          : {},
+      profileBonusClaimed: Boolean(parsed.profileBonusClaimed),
     };
   } catch {
     return { ...DEFAULT_STATE };

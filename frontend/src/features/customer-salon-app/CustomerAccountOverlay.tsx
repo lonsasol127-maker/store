@@ -1,4 +1,12 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Download, LogOut, User } from 'lucide-react';
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  LogOut,
+  Smartphone,
+  ThumbsUp,
+  User,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type Props = {
@@ -9,6 +17,8 @@ type Props = {
   appointmentCount: number;
   onClose: () => void;
   onOpenAppointments: () => void;
+  onOpenProfile: () => void;
+  onOpenRateUs: () => void;
   onOpenInstall?: () => void;
   onLogout: () => void;
 };
@@ -21,6 +31,8 @@ export function CustomerAccountOverlay({
   appointmentCount,
   onClose,
   onOpenAppointments,
+  onOpenProfile,
+  onOpenRateUs,
   onOpenInstall,
   onLogout,
 }: Props) {
@@ -35,7 +47,7 @@ export function CustomerAccountOverlay({
   const displayName = customerName.trim() || 'Guest';
 
   return (
-    <div id="account-overlay" className={`csa-account-overlay open`} role="dialog" aria-modal="true" aria-label="My account">
+    <div id="account-overlay" className="csa-account-overlay open" role="dialog" aria-modal="true" aria-label="My account">
       <div className="acct-topbar">
         <button type="button" className="acct-back-btn" onClick={onClose} aria-label="Back">
           <ChevronLeft size={22} strokeWidth={2.25} />
@@ -58,30 +70,20 @@ export function CustomerAccountOverlay({
         </div>
 
         <div className="acct-menu-card">
-          <button
-            type="button"
-            className="acct-menu-row"
+          <MenuRow icon={User} label="Profile" onClick={onOpenProfile} />
+          <MenuRow
+            icon={CalendarDays}
+            label="Appointment"
             onClick={() => {
               onOpenAppointments();
               onClose();
             }}
-          >
-            <span className="acct-icon-box">
-              <CalendarDays size={20} strokeWidth={1.9} />
-            </span>
-            <span className="acct-row-label">Appointments</span>
-            {appointmentCount > 0 ? <span className="acct-row-meta">{appointmentCount}</span> : null}
-            <ChevronRight size={18} className="acct-row-chev" />
-          </button>
+            meta={appointmentCount > 0 ? String(appointmentCount) : undefined}
+          />
           {onOpenInstall ? (
-            <button type="button" className="acct-menu-row" onClick={onOpenInstall}>
-              <span className="acct-icon-box">
-                <Download size={20} strokeWidth={1.9} />
-              </span>
-              <span className="acct-row-label">Add to home screen</span>
-              <ChevronRight size={18} className="acct-row-chev" />
-            </button>
+            <MenuRow icon={Smartphone} label="Add to Home Screen" meta="App" onClick={onOpenInstall} />
           ) : null}
+          <MenuRow icon={ThumbsUp} label="Rate Us" onClick={onOpenRateUs} />
         </div>
 
         <button type="button" className="acct-logout-card" onClick={() => setConfirmLogout(true)}>
@@ -124,6 +126,41 @@ export function CustomerAccountOverlay({
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function MenuRow({
+  icon: Icon,
+  label,
+  onClick,
+  meta,
+}: {
+  icon: typeof User;
+  label: string;
+  onClick?: () => void;
+  meta?: string;
+}) {
+  const inner = (
+    <>
+      <span className="acct-icon-box">
+        <Icon size={20} strokeWidth={1.9} />
+      </span>
+      <span className="acct-row-label">{label}</span>
+      {meta ? <span className="acct-row-meta">{meta}</span> : null}
+      <ChevronRight size={18} className="acct-row-chev" />
+    </>
+  );
+  if (onClick) {
+    return (
+      <button type="button" className="acct-menu-row" onClick={onClick}>
+        {inner}
+      </button>
+    );
+  }
+  return (
+    <div className="acct-menu-row" style={{ cursor: 'default', opacity: 0.92 }}>
+      {inner}
     </div>
   );
 }

@@ -506,6 +506,7 @@ export function PosPage() {
       <AddCatalogItemModal
         open={addSvc}
         mode="service"
+        guestCategories={(guestSettings?.categories ?? []) as GuestCategoryRow[]}
         onClose={() => setAddSvc(false)}
         onCreated={() => setReloadKey((k) => k + 1)}
       />

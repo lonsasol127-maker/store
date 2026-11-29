@@ -1,4 +1,7 @@
 import * as crmModel from '../models/crmModel.js';
+import { getSuggestionsForMain } from '../data/salonServiceSuggestions.js';
+import * as guestCatalogModel from '../models/guestCatalogModel.js';
+import * as platformServiceSuggestionModel from '../models/platformServiceSuggestionModel.js';
 
 export async function getAiStudio(orgId) {
   const lapsed = await crmModel.countLapsedCustomers(orgId, 60);
@@ -26,6 +29,7 @@ export async function getAiStudio(orgId) {
 
   return {
     insights,
+    menuBuilder: true,
     voiceLive: true,
     automations: {
       voice: true,
@@ -40,4 +44,36 @@ export async function getAiStudio(orgId) {
       { who: 'caller', text: 'Haircut tomorrow evening?' },
     ],
   };
+}
+
+export async function getServiceSuggestionsForMain(mainSlug, vertical = 'SALON') {
+  const mains = (await guestCatalogModel.listPlatformCategories(vertical)).filter((r) => !r.parent_slug);
+  const slug = String(mainSlug ?? '').trim().toLowerCase();
+  const main = mains.find((m) => m.slug.toLowerCase() === slug);
+  if (!main) {
+    const err = new Error('Unknown main category');
+    err.status = 404;
+    throw err;
+  }
+  let rows = await platformServiceSuggestionModel.listServiceSuggestions(vertical, slug);
+  if (!rows.length) {
+    rows = getSuggestionsForMain(slug).map((s, i) => ({
+      name: s.name,
+      durationMinutes: s.durationMinutes,
+      price: s.price,
+      description: s.description ?? '',
+      imageUrl: s.imageUrl ?? '',
+      sortOrder: i,
+    }));
+  }
+  const suggestions = rows.map((s) => ({
+    name: s.name,
+    durationMinutes: s.durationMinutes,
+    price: s.price,
+    description: s.description ?? '',
+    imageUrl: s.imageUrl ?? '',
+    guestMainSlug: main.slug,
+    category: main.label,
+  }));
+  return { mainSlug: main.slug, mainLabel: main.label, suggestions };
 }

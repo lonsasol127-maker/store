@@ -1,9 +1,7 @@
 import { Card } from '@/components/Card';
 import { PageHeader } from '@/components/PageHeader';
 import { PageLoading } from '@/components/ui/PageState';
-import { PlatformOrgBrandingModal } from '@/features/platform/PlatformOrgBrandingModal';
 import { apiFetch } from '@/lib/api';
-import { ImageIcon } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -13,14 +11,12 @@ type Organization = {
   slug: string;
   vertical: string;
   createdAt: string;
-  logoUrl?: string | null;
 };
 
 export function PlatformOrganizationsPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [brandingOrg, setBrandingOrg] = useState<Pick<Organization, 'id' | 'name' | 'slug'> | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -44,10 +40,10 @@ export function PlatformOrganizationsPage() {
     <div>
       <PageHeader
         title="Organizations"
-        subtitle="Set each salon’s guest-app logo & header title here. New orgs appear after access approval."
+        subtitle="Approved salons. Guest header title comes from each org name; the shared app logo is set under Guest app logo."
         actions={
-          <Link to="/platform/access-requests" className="text-sm font-semibold text-sky2 hover:underline">
-            Pending access requests →
+          <Link to="/platform/guest-branding" className="text-sm font-semibold text-sky2 hover:underline">
+            Guest app logo →
           </Link>
         }
       />
@@ -60,45 +56,17 @@ export function PlatformOrganizationsPage() {
         {organizations.map((org) => (
           <li key={org.id}>
             <Card className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <div className="flex items-center gap-3 min-w-0">
-                {org.logoUrl ? (
-                  <img
-                    src={org.logoUrl}
-                    alt=""
-                    className="h-11 w-11 shrink-0 rounded-full border border-line object-contain bg-bg-glass p-1"
-                  />
-                ) : (
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-bg-glass text-muted">
-                    <ImageIcon size={18} />
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <p className="font-semibold text-ink">{org.name}</p>
-                  <p className="text-sm text-muted">
-                    {org.slug} · {org.vertical}
-                  </p>
-                </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-ink">{org.name}</p>
+                <p className="text-sm text-muted">
+                  {org.slug} · {org.vertical} · guest: /s/{org.slug}
+                </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className="btn-secondary !h-9 text-sm"
-                  onClick={() => setBrandingOrg({ id: org.id, name: org.name, slug: org.slug })}
-                >
-                  Guest logo & title
-                </button>
-                <span className="text-xs text-muted">{new Date(org.createdAt).toLocaleDateString()}</span>
-              </div>
+              <span className="text-xs text-muted">{new Date(org.createdAt).toLocaleDateString()}</span>
             </Card>
           </li>
         ))}
       </ul>
-
-      <PlatformOrgBrandingModal
-        org={brandingOrg}
-        onClose={() => setBrandingOrg(null)}
-        onSaved={() => void load()}
-      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { ChevronDown, MapPin, Search } from 'lucide-react';
-import { brandWordmarkFromSalonName } from './customerSalonBranding';
+import { brandWordmarkFromSalonName, effectiveGuestAppSealUrl } from './customerSalonBranding';
 
 type Props = {
   branchName: string;
@@ -25,7 +25,7 @@ export function CustomerSalonPlumHeader({
     line1: wordmarkLine1?.trim() || auto.line1,
     line2: wordmarkLine2?.trim() || auto.line2,
   };
-  const sealSrc = logoUrl?.trim() || '/icons/icon.svg';
+  const sealSrc = effectiveGuestAppSealUrl(logoUrl);
 
   return (
     <header className="plum-header">

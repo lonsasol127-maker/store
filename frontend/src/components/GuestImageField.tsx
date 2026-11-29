@@ -6,6 +6,9 @@ type Props = {
   value: string;
   onChange: (url: string) => void;
   uploadFolder?: 'catalog' | 'banner';
+  /** Salon owner uploads need an org; Superadmin uses platform bucket. */
+  uploadTarget?: 'tenant' | 'platform';
+  vertical?: string;
   placeholder?: string;
   inputClassName?: string;
 };
@@ -24,6 +27,8 @@ export function GuestImageField({
   value,
   onChange,
   uploadFolder = 'catalog',
+  uploadTarget = 'tenant',
+  vertical = 'SALON',
   placeholder = 'https://…',
   inputClassName = 'inp',
 }: Props) {
@@ -45,9 +50,15 @@ export function GuestImageField({
     setUploadError(null);
     try {
       const dataUrl = await readFileAsDataUrl(file);
-      const res = await apiFetch('/guest/media/upload', {
+      const uploadPath =
+        uploadTarget === 'platform' ? '/admin/media/upload' : '/guest/media/upload';
+      const body =
+        uploadTarget === 'platform'
+          ? { dataUrl, folder: uploadFolder, vertical }
+          : { dataUrl, folder: uploadFolder };
+      const res = await apiFetch(uploadPath, {
         method: 'POST',
-        body: JSON.stringify({ dataUrl, folder: uploadFolder }),
+        body: JSON.stringify(body),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {

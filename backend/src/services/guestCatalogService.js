@@ -1,4 +1,5 @@
-import { guestBrandingFromOrg } from '../lib/orgBranding.js';
+import { resolveGuestBrandingForApp } from '../lib/orgBranding.js';
+import * as platformGuestAppBrandingModel from '../models/platformGuestAppBrandingModel.js';
 import { findOrganizationByIdOrSlug } from '../models/tenantModel.js';
 import { getOrganizationRow } from '../models/crmModel.js';
 import * as guestCatalogModel from '../models/guestCatalogModel.js';
@@ -10,12 +11,13 @@ export async function getGuestMerchandising(orgSlug) {
 
   await guestCatalogModel.ensureDefaultFlashBanner(org.id, org.name);
 
-  const orgRow = await getOrganizationRow(org.id);
-  const branding = guestBrandingFromOrg(orgRow?.settings, org.name);
+  const platformLogo = await platformGuestAppBrandingModel.getPlatformGuestAppLogo(org.vertical ?? 'SALON');
+  const branding = resolveGuestBrandingForApp(org.name, platformLogo);
 
-  const [categories, flashBanners, branches, services, staff] = await Promise.all([
+  const [categories, flashBanners, packages, branches, services, staff] = await Promise.all([
     guestCatalogModel.listGuestCategoriesForApp(org.id, org.vertical ?? 'SALON'),
     guestCatalogModel.listFlashBanners(org.id, { activeOnly: true }),
+    guestCatalogModel.listGuestPackages(org.id, { activeOnly: true }),
     crmModel.listBranches(org.id),
     crmModel.listCatalog(org.id, { servicesOnly: true }),
     crmModel.listStaffForOrg(org.id),
@@ -31,6 +33,7 @@ export async function getGuestMerchandising(orgSlug) {
     },
     categories,
     flashBanners: flashBanners.map(mapBanner),
+    packages: packages.map(mapPackage),
     branches,
     services: services.map(mapService),
     stylists: staff.slice(0, 12).map((s) => ({
@@ -55,6 +58,25 @@ function mapBanner(b) {
   };
 }
 
+function mapPackage(p) {
+  return {
+    id: p.id,
+    title: p.title,
+    subtitle: p.subtitle ?? '',
+    imageUrl: p.image_url ?? null,
+    discountLabel: p.discount_label ?? 'Upto 20% OFF',
+    durationMinutes: p.duration_minutes ?? 60,
+    sortOrder: p.sort_order ?? 0,
+    isActive: p.is_active !== false,
+    showInHero: Boolean(p.show_in_hero),
+    showInSpotlight: Boolean(p.show_in_spotlight),
+    heroBadgeText: p.hero_badge_text ?? null,
+    heroOfferLines: p.hero_offer_lines ?? [],
+    variants: p.variants ?? [],
+    addons: p.addons ?? [],
+  };
+}
+
 function mapService(s) {
   return {
     id: s.id,
@@ -75,7 +97,12 @@ export async function getCategoryServices(orgSlug, categorySlug) {
     err.status = 404;
     throw err;
   }
-  const rows = await guestCatalogModel.listServicesByGuestCategory(org.id, categorySlug);
+  const orgRow = await getOrganizationRow(org.id);
+  const rows = await guestCatalogModel.listServicesByGuestCategory(
+    org.id,
+    categorySlug,
+    orgRow?.vertical ?? 'SALON',
+  );
   return {
     slug: categorySlug,
     services: rows.map(mapService),
@@ -83,9 +110,12 @@ export async function getCategoryServices(orgSlug, categorySlug) {
 }
 
 export async function getOwnerGuestSettings(orgId) {
-  const [categories, banners, branches] = await Promise.all([
-    guestCatalogModel.listOrgGuestCategories(orgId),
+  const orgRow = await getOrganizationRow(orgId);
+  const vertical = orgRow?.vertical ?? 'SALON';
+  const [categories, banners, packages, branches] = await Promise.all([
+    guestCatalogModel.listPlatformCategories(vertical),
     guestCatalogModel.listFlashBanners(orgId),
+    guestCatalogModel.listGuestPackages(orgId),
     crmModel.listBranches(orgId),
   ]);
 
@@ -95,34 +125,69 @@ export async function getOwnerGuestSettings(orgId) {
   }
 
   return {
-    categories: categories.map(guestCatalogModel.mapOrgGuestCategoryForOwner),
+    categories: categories
+      .filter((c) => !c.parent_slug)
+      .map(guestCatalogModel.mapPlatformCategoryForOwner),
+    categoriesManagedByPlatform: true,
     flashBanners: banners.map(mapBanner),
+    guestPackages: packages.map(mapPackage),
     branches,
     branchHours: hoursByBranch,
   };
 }
 
-export async function saveOwnerGuestCategories(orgId, categories) {
-  const rows = await guestCatalogModel.replaceOrgGuestCategories(orgId, categories);
-  return rows.map(guestCatalogModel.mapOrgGuestCategoryForOwner);
+const PLATFORM_CATEGORY_MSG =
+  'Guest categories are managed by LonSa Superadmin (Platform → Guest categories). Assign services to those slugs here.';
+
+function platformCategoryForbidden() {
+  const err = new Error(PLATFORM_CATEGORY_MSG);
+  err.status = 403;
+  err.code = 'PLATFORM_MANAGED';
+  throw err;
 }
 
-export async function createOwnerGuestCategory(orgId, body) {
-  const row = await guestCatalogModel.createOrgGuestCategory(orgId, body);
-  return guestCatalogModel.mapOrgGuestCategoryForOwner(row);
+export async function saveOwnerGuestCategories() {
+  platformCategoryForbidden();
 }
 
-export async function updateOwnerGuestCategory(orgId, id, body) {
-  const row = await guestCatalogModel.updateOrgGuestCategory(orgId, id, body);
-  return guestCatalogModel.mapOrgGuestCategoryForOwner(row);
+export async function createOwnerGuestCategory() {
+  platformCategoryForbidden();
 }
 
-export async function deleteOwnerGuestCategory(orgId, id) {
-  return guestCatalogModel.deleteOrgGuestCategory(orgId, id);
+export async function updateOwnerGuestCategory() {
+  platformCategoryForbidden();
+}
+
+export async function deleteOwnerGuestCategory() {
+  platformCategoryForbidden();
+}
+
+export async function listPlatformGuestCategories(vertical = 'SALON') {
+  const rows = await guestCatalogModel.listPlatformCategories(vertical);
+  return rows.filter((r) => !r.parent_slug).map(guestCatalogModel.mapPlatformCategoryForOwner);
+}
+
+export async function createPlatformGuestCategory(vertical, body) {
+  const row = await guestCatalogModel.createPlatformGuestCategory(vertical, body);
+  return guestCatalogModel.mapPlatformCategoryForOwner(row);
+}
+
+export async function updatePlatformGuestCategory(id, vertical, body) {
+  const row = await guestCatalogModel.updatePlatformGuestCategory(id, vertical, body);
+  return guestCatalogModel.mapPlatformCategoryForOwner(row);
+}
+
+export async function deletePlatformGuestCategory(id) {
+  return guestCatalogModel.deletePlatformGuestCategory(id);
 }
 
 export async function saveOwnerFlashBanners(orgId, banners) {
   return guestCatalogModel.replaceFlashBanners(orgId, banners);
+}
+
+export async function saveOwnerGuestPackages(orgId, packages) {
+  const rows = await guestCatalogModel.replaceGuestPackages(orgId, packages);
+  return rows.map(mapPackage);
 }
 
 export async function saveOwnerBranchHours(branchId, rows) {

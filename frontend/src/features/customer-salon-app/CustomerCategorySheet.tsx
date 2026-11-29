@@ -1,6 +1,8 @@
 import { inr } from '@/lib/format';
 import { fetchCategoryServices } from '@/lib/guestApi';
 import { GuestCatalogThumb } from './GuestCatalogThumb';
+import { CustomerRatingRow } from './CustomerRatingRow';
+import { guestServiceRatingMeta } from './guestServiceRatings';
 import { useEffect, useState } from 'react';
 
 type Service = {
@@ -111,7 +113,7 @@ export function CustomerCategorySheet({
 
         {services.length === 0 && !loading ? (
           <p className="csa-muted-copy">
-            No services for this category yet — owner adds services and sets guest category slug in Guest services.
+            No services for this category yet — map a service to this category under Grow → Guest services.
           </p>
         ) : (
           <ul className="csa-cat-service-list">
@@ -122,7 +124,10 @@ export function CustomerCategorySheet({
                 </div>
                 <div className="csa-cart-line-body">
                   <strong style={{ fontSize: 13.5 }}>{svc.name}</strong>
-                  <div className="csa-muted-line">{svc.durationMinutes} min</div>
+                  <CustomerRatingRow
+                    {...guestServiceRatingMeta(svc.id)}
+                    suffix={`${svc.durationMinutes} min`}
+                  />
                   <div className="csa-cart-line-price">{inr(svc.price)}</div>
                 </div>
                 <button type="button" className="mini-add-btn" onClick={() => onAdd(svc)}>

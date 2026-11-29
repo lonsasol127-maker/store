@@ -4,7 +4,6 @@ import {
   AddCatalogItemModal,
   type CatalogServiceEdit,
 } from '@/features/catalog/AddCatalogItemModal';
-import { GuestCategoriesPanel } from '@/features/smart-link/GuestCategoriesPanel';
 import type { GuestCategoryRow } from '@/features/smart-link/guestCategoryTypes';
 import { guestParents, resolveGuestSlugPicks } from '@/features/smart-link/guestCategoryPickers';
 import { serviceMatchesGuestMain } from '@/features/smart-link/serviceCategoryFilters';
@@ -15,9 +14,9 @@ import { useTenant } from '@/context/TenantContext';
 import { useFetch } from '@/hooks/useFetch';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
+import { GuestServiceMenuBuilder } from '@/features/smart-link/GuestServiceMenuBuilder';
 import { Pencil, Plus, Scissors, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useMemo, useState } from 'react';
 
 type ServiceRow = CatalogServiceEdit;
 
@@ -26,17 +25,14 @@ function guestCategoryLine(categories: GuestCategoryRow[], slug: string | undefi
   const { mainSlug, subSlug } = resolveGuestSlugPicks(categories, slug);
   const main = categories.find((c) => !c.parentSlug && c.slug === mainSlug);
   const sub = categories.find((c) => c.slug === subSlug && c.parentSlug);
-  if (main && sub) return `${main.label} → ${sub.label}`;
-  if (sub) return sub.label;
   if (main) return main.label;
+  if (sub) return sub.label;
   return slug;
 }
 
 export function GuestServicesPage() {
   const { ready } = useTenant();
-  const location = useLocation();
   const [reloadKey, setReloadKey] = useState(0);
-  const [guestCategories, setGuestCategories] = useState<GuestCategoryRow[]>([]);
   const [q, setQ] = useState('');
   const [filterMainSlug, setFilterMainSlug] = useState('');
   const [addOpen, setAddOpen] = useState(false);
@@ -48,6 +44,14 @@ export function GuestServicesPage() {
   const { data, loading, error } = useFetch<{ services: ServiceRow[] }>(
     ready ? 'catalog/services' : '',
     [ready, reloadKey],
+  );
+  const { data: guestSettings } = useFetch<{ categories?: GuestCategoryRow[] }>(
+    ready ? 'guest/settings' : '',
+    [ready, reloadKey],
+  );
+  const guestCategories = useMemo(
+    () => (guestSettings?.categories ?? []) as GuestCategoryRow[],
+    [guestSettings],
   );
 
   const mainFilterOptions = useMemo(() => guestParents(guestCategories), [guestCategories]);
@@ -66,14 +70,6 @@ export function GuestServicesPage() {
       );
     });
   }, [data, q, filterMainSlug, guestCategories]);
-
-  useEffect(() => {
-    if (location.hash !== '#guest-categories') return;
-    const t = window.setTimeout(() => {
-      document.getElementById('guest-categories')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 100);
-    return () => window.clearTimeout(t);
-  }, [location.hash, reloadKey]);
 
   function refresh() {
     setReloadKey((k) => k + 1);
@@ -115,11 +111,11 @@ export function GuestServicesPage() {
 
   return (
     <div className="smart-link-page">
-      <GuestCategoriesPanel reloadKey={reloadKey} onCategoriesChange={setGuestCategories} />
+      <GuestServiceMenuBuilder guestCategories={guestCategories} onImported={refresh} />
 
       <PageHeader
         title="Services"
-        subtitle={`${data.services.length} services · pick main + subcategory from the list above`}
+        subtitle={`${data.services.length} services · pick a main category (Superadmin); service name is what guests see`}
         actions={
           <button type="button" className="btn-primary !h-9 text-sm gap-1.5" onClick={openAdd}>
             <Plus size={16} />

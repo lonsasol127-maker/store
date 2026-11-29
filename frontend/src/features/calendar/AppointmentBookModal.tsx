@@ -45,7 +45,7 @@ export function AppointmentBookModal({ open, onClose, branchId, dayOffset, styli
 
   useEffect(() => {
     if (!open || !branchId) return;
-    setStylistId((prev) => prev || stylists[0]?.id || '');
+    setStylistId('');
     apiFetch(`pos/catalog?branchId=${encodeURIComponent(branchId)}`)
       .then((r) => r.json())
       .then((data: { services: Service[] }) => {
@@ -170,7 +170,8 @@ export function AppointmentBookModal({ open, onClose, branchId, dayOffset, styli
               Stylist
             </label>
             <select id="sty" className="inp" value={stylistId} onChange={(e) => setStylistId(e.target.value)} required>
-              {stylists.length === 0 ? <option value="">No stylists — add staff first</option> : null}
+              <option value="">Select stylist…</option>
+              {stylists.length === 0 ? <option value="" disabled>No stylists — add staff first</option> : null}
               {stylists.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}

@@ -2,12 +2,15 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { LonSaLogo } from '@/components/LonSaLogo';
 import { LonSaBackground } from '@/layout/LonSaBackground';
-import { Building2, ClipboardList, Inbox, LogOut } from 'lucide-react';
+import { Building2, ClipboardList, ImageIcon, Inbox, LogOut, Sparkles, Tags } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 
 const links = [
   { to: '/platform/access-requests', label: 'New org requests', icon: Inbox },
   { to: '/platform/organizations', label: 'Organizations', icon: Building2 },
+  { to: '/platform/guest-branding', label: 'Guest app logo', icon: ImageIcon },
+  { to: '/platform/guest-categories', label: 'Main categories', icon: Tags },
+  { to: '/platform/service-suggestions', label: 'Service lists', icon: Sparkles },
   { to: '/platform/platform-requests', label: 'Platform requests', icon: ClipboardList },
 ];
 
@@ -59,10 +62,9 @@ export function PlatformShell() {
           </header>
           <main className="app-main flex-1 overflow-y-auto px-7 py-6 view-enter">
             <p className="text-[12px] text-muted mb-5 max-w-2xl leading-relaxed">
-              Platform ops only — approve salons and view tenants. Each owner manages guest{' '}
-              <strong className="text-ink">categories</strong>, <strong className="text-ink">services</strong>,{' '}
-              <strong className="text-ink">banners</strong>, and <strong className="text-ink">hours</strong> in their
-              LonSa dashboard under Grow.
+              Platform ops — one <strong className="text-ink">guest app logo</strong> for all salons,{' '}
+              <strong className="text-ink">main categories</strong>, and <strong className="text-ink">service lists</strong>.
+              Each salon title on /s/slug comes from its organization name.
             </p>
             <Outlet />
           </main>

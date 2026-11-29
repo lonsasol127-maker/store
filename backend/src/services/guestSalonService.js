@@ -7,8 +7,10 @@ import { signGuestToken, guestTokenFromRequest } from '../lib/guestToken.js';
 import { findOrganizationByIdOrSlug } from '../models/tenantModel.js';
 import * as crmModel from '../models/crmModel.js';
 import * as customerVisitService from './customerVisitService.js';
+import { resolveStaffForGuestBooking } from './guestSlotService.js';
 import { ensureGuestAuthUser, phoneToE164 } from './authUserService.js';
 import { upsertProfile } from '../models/tenantModel.js';
+import * as guestReviewModel from '../models/guestReviewModel.js';
 
 const DEMO_OTP = () => (process.env.GUEST_OTP_DEMO ?? '123456').trim();
 const DEFAULT_SLOT = 11.75;
@@ -201,18 +203,41 @@ export async function getGuestAppointments(req, orgSlug) {
     throw err;
   }
   if (session.customerId) {
+    const visitRatings = await guestReviewModel.listVisitRatingsForCustomer(org.id, session.customerId);
     return {
       appointments: await listAppointmentsForGuest(org.id, session.customerId),
+      visitRatings,
       customer: await crmModel.getCustomerById(org.id, session.customerId),
     };
   }
-  return { appointments: [] };
+  return { appointments: [], visitRatings: {} };
 }
 
-async function pickStaffMemberId(orgId) {
-  const staff = await crmModel.listStaffForOrg(orgId);
-  if (staff[0]?.id) return staff[0].id;
-  return crmModel.getOwnerMemberIdForOrg(orgId);
+async function cartLinesWithDuration(orgId, items) {
+  const lines = [];
+  for (const line of items) {
+    const qty = Math.max(1, Number(line.qty ?? 1));
+    let durationHours = 0.5;
+    const durationMin = Number(line.durationMinutes ?? line.duration_minutes);
+    if (Number.isFinite(durationMin) && durationMin > 0) {
+      durationHours = durationMin / 60;
+    }
+    let catalogItemId = line.id ?? line.serviceId ?? null;
+    if (catalogItemId && !UUID_RE.test(String(catalogItemId))) {
+      catalogItemId = null;
+    }
+    if (catalogItemId && !(Number.isFinite(durationMin) && durationMin > 0)) {
+      const item = await crmModel.getCatalogItemById(orgId, catalogItemId);
+      if (item) {
+        durationHours = Number(item.duration_hours ?? 0.5);
+        if (item.duration_minutes != null) {
+          durationHours = Number(item.duration_minutes) / 60;
+        }
+      }
+    }
+    lines.push({ raw: line, qty, durationHours, catalogItemId });
+  }
+  return lines;
 }
 
 export async function createGuestCartBookings(req, orgSlug, body) {
@@ -239,41 +264,35 @@ export async function createGuestCartBookings(req, orgSlug, body) {
     throw err;
   }
 
-  let staffMemberId = String(body.staffMemberId ?? '').trim();
-  if (!staffMemberId) {
-    staffMemberId = await pickStaffMemberId(org.id);
-  }
-  if (!staffMemberId) {
-    const err = new Error('No stylist available — add staff in CRM first');
-    err.status = 400;
-    throw err;
-  }
-
   const customer = await crmModel.getCustomerById(org.id, session.customerId);
   const customerName = customer?.full_name ?? 'Guest';
   const dayOffset = Number(body.dayOffset ?? BOOKING_DAY_OFFSET);
   const baseSlot = Number(body.slot ?? DEFAULT_SLOT);
 
+  const parsedLines = await cartLinesWithDuration(org.id, items);
+  const totalDurationHours = parsedLines.reduce((sum, l) => sum + l.qty * l.durationHours, 0);
+
+  const staffMemberId = await resolveStaffForGuestBooking(org.id, branchId, {
+    staffMemberId: String(body.staffMemberId ?? '').trim() || undefined,
+    dayOffset,
+    slotDecimal: baseSlot,
+    durationHours: Math.max(0.25, totalDurationHours),
+  });
+
   const created = [];
   let slotCursor = baseSlot;
   const ctx = await guestAppointmentContext(org.id);
 
-  for (const line of items) {
-    const qty = Math.max(1, Number(line.qty ?? 1));
+  for (const { raw: line, qty, durationHours, catalogItemId: catalogId } of parsedLines) {
     let serviceName = String(line.name ?? '').trim();
     let price = Math.round(Number(line.price ?? 0));
-    let durationHours = 0.5;
-    let catalogItemId = line.id ?? line.serviceId ?? null;
-    if (catalogItemId && !UUID_RE.test(String(catalogItemId))) {
-      catalogItemId = null;
-    }
+    let catalogItemId = catalogId;
 
     if (catalogItemId) {
       const item = await crmModel.getCatalogItemById(org.id, catalogItemId);
       if (item) {
         serviceName = item.name;
         price = Math.round(Number(item.price ?? price));
-        durationHours = Number(item.duration_hours ?? 0.5);
       }
     }
 
