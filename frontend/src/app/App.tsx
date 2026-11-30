@@ -31,6 +31,9 @@ const InventoryPage = lazy(() =>
 const MarketingPage = lazy(() =>
   import('@/features/marketing/MarketingPage').then((m) => ({ default: m.MarketingPage })),
 );
+const WhatsAppInboxPage = lazy(() =>
+  import('@/features/whatsapp-inbox/WhatsAppInboxPage').then((m) => ({ default: m.WhatsAppInboxPage })),
+);
 const AiStudioPage = lazy(() =>
   import('@/features/ai-studio/AiStudioPage').then((m) => ({ default: m.AiStudioPage })),
 );
@@ -192,6 +195,14 @@ export default function App() {
               <Route path="services" element={<GuestServicesPage />} />
               <Route path="packages" element={<GuestPackagesPage />} />
             </Route>
+            <Route
+              path="/inbox"
+              element={
+                <RequirePermission>
+                  <WhatsAppInboxPage />
+                </RequirePermission>
+              }
+            />
             <Route
               path="/marketing"
               element={

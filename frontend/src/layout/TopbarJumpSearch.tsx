@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Link2,
   Megaphone,
+  MessageCircle,
   Package,
   Plus,
   ReceiptIndianRupee,
@@ -45,7 +46,13 @@ const JUMPS: { label: string; to: string; tags: string[]; icon: LucideIcon }[] =
     tags: ['service', 'catalog', 'guest', 'price', 'smart link', 'category', 'subcategory', 'makeup', 'nails'],
     icon: Scissors,
   },
-  { label: 'Marketing', to: '/marketing', tags: ['marketing', 'campaign'], icon: Megaphone },
+  {
+    label: 'WhatsApp Inbox',
+    to: '/inbox',
+    tags: ['whatsapp', 'inbox', 'chat', 'message', 'wa'],
+    icon: MessageCircle,
+  },
+  { label: 'Marketing', to: '/marketing', tags: ['marketing', 'campaign', 'whatsapp'], icon: Megaphone },
   { label: 'AI Studio', to: '/ai', tags: ['ai', 'advisor'], icon: Sparkles },
 ];
 

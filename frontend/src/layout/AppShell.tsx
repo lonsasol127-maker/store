@@ -14,6 +14,7 @@ import {
   LogOut,
   Link2,
   Megaphone,
+  MessageCircle,
   Package,
   ReceiptIndianRupee,
   Scissors,
@@ -28,6 +29,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useWhatsAppInboxUnread } from '@/features/whatsapp-inbox/useWhatsAppInboxUnread';
 
 const operate = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -43,6 +45,8 @@ type NavItem = {
   label: string;
   icon: LucideIcon;
   ownerManagerOnly?: boolean;
+  unreadBadge?: boolean;
+  badge?: number;
 };
 
 const grow: NavItem[] = [
@@ -51,6 +55,7 @@ const grow: NavItem[] = [
   { to: '/smart-link/packages', label: 'Guest packages', icon: Gift, ownerManagerOnly: true },
   { to: '/smart-link/timings', label: 'Opening hours', icon: Clock, ownerManagerOnly: true },
   { to: '/smart-link/services', label: 'Guest services', icon: Scissors, ownerManagerOnly: true },
+  { to: '/inbox', label: 'WhatsApp Inbox', icon: MessageCircle, unreadBadge: true },
   { to: '/marketing', label: 'Marketing', icon: Megaphone },
   { to: '/ai', label: 'AI Studio', icon: Sparkles },
 ];
@@ -81,8 +86,11 @@ function AppShellInner() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const role = tenant.role;
+  const inboxUnread = useWhatsAppInboxUnread();
   const operateNav = filterNav(operate, role);
-  const growNav = filterNav(grow, role);
+  const growNav = filterNav(grow, role).map((item) =>
+    item.unreadBadge ? { ...item, badge: inboxUnread } : item,
+  );
 
   const userName =
     session?.user.user_metadata?.full_name?.trim() ||
@@ -197,7 +205,7 @@ function NavGroup({
   withRailSpacer,
 }: {
   label: string;
-  items: NavItem[];
+  items: (NavItem & { badge?: number })[];
   iconOnly?: boolean;
   withRailSpacer?: boolean;
 }) {
@@ -221,6 +229,11 @@ function NavGroup({
             <item.icon size={20} strokeWidth={1.75} className="nav-ic" />
           </span>
           <span className="nav-item-label">{item.label}</span>
+          {item.badge && item.badge > 0 ? (
+            <span className="nav-item-badge" aria-label={`${item.badge} unread`}>
+              {item.badge > 99 ? '99+' : item.badge}
+            </span>
+          ) : null}
         </NavLink>
       ))}
     </>
