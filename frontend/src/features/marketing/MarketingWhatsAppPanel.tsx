@@ -192,7 +192,7 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
         </PanelActions>
       </div>
 
-      <WhatsAppStatusBlock whatsapp={whatsapp} statusLabel={statusLabel} salonIdsSaved={salonIdsSaved} apiSending={apiSending} />
+      <WhatsAppStatusBlock statusLabel={statusLabel} salonIdsSaved={salonIdsSaved} apiSending={apiSending} />
 
       <WhatsAppTemplateGuide templates={whatsapp.templates} />
 
@@ -314,7 +314,7 @@ function WhatsAppTemplateGuide({
   const utility = templates.utility ?? META_UTILITY_TEMPLATE_SAMPLES.salonUtility.name;
 
   return (
-    <motion className="rounded-xl border border-line bg-bg-glass/60 p-3.5 text-[11.5px] text-secondary leading-relaxed space-y-4">
+    <div className="rounded-xl border border-line bg-bg-glass/60 p-3.5 text-[11.5px] text-secondary leading-relaxed space-y-4">
       <div>
         <p className="font-semibold text-ink text-[12px]">Utility templates (text — no image)</p>
         <p className="text-[10.5px] text-muted mt-0.5">Booking confirm, reminders, short updates</p>
@@ -329,7 +329,7 @@ function WhatsAppTemplateGuide({
       />
       <TemplateSampleBlock title={`${utility} — utility blasts`} sample={META_UTILITY_TEMPLATE_SAMPLES.salonUtility.body} />
 
-      <motion className="border-t border-line pt-3 space-y-3">
+      <div className="border-t border-line pt-3 space-y-3">
         <div>
           <p className="font-semibold text-ink text-[12px]">Marketing templates (add IMAGE header in Meta)</p>
           <p className="text-[10.5px] text-muted mt-0.5">
@@ -340,13 +340,9 @@ function WhatsAppTemplateGuide({
         {META_MARKETING_TEMPLATE_SAMPLES.map((t) => (
           <TemplateSampleBlock key={t.name} title={`${t.name} — ${t.header}`} sample={t.body} />
         ))}
-      </motion>
-    </motion>
+      </div>
+    </div>
   );
-}
-
-function motion({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={className}>{children}</div>;
 }
 
 function TemplateSampleBlock({ title, sample }: { title: string; sample: string }) {
@@ -361,12 +357,10 @@ function TemplateSampleBlock({ title, sample }: { title: string; sample: string 
 }
 
 function WhatsAppStatusBlock({
-  whatsapp,
   statusLabel,
   salonIdsSaved,
   apiSending,
 }: {
-  whatsapp: MarketingWaStatus;
   statusLabel: string;
   salonIdsSaved: boolean;
   apiSending: boolean;
