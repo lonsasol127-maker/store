@@ -47,7 +47,7 @@ export function GuestPackageAdminPreview({
   return (
     <div className="guest-pkg-preview-aside">
       <p className="guest-pkg-preview-label">Guest app preview</p>
-      <motionTabs tabs={tabs} tab={tab} onTab={onTab} />
+      <PackagePreviewTabs tabs={tabs} tab={tab} onTab={onTab} />
       <div className="guest-pkg-preview-frame csa-root" aria-hidden>
         {tab === 'hero' ? (
           row.showInHero ? (
@@ -110,7 +110,7 @@ function PreviewPlaceholder({ text }: { text: string }) {
   );
 }
 
-function motionTabs({
+function PackagePreviewTabs({
   tabs,
   tab,
   onTab,

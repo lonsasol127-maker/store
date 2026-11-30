@@ -72,7 +72,7 @@ export function PackageHeroSlide({ pkg, onOpen }: SlideProps) {
           </div>
         ))}
         {!lines.length && pkg.variants[0] ? (
-          <motionFromPrice price={pkg.variants[0].price} />
+          <PackageFromPrice price={pkg.variants[0].price} />
         ) : null}
         <span className="tnc-tiny">*T&amp;C Apply</span>
       </div>
@@ -80,7 +80,7 @@ export function PackageHeroSlide({ pkg, onOpen }: SlideProps) {
   );
 }
 
-function motionFromPrice({ price }: { price: number }) {
+function PackageFromPrice({ price }: { price: number }) {
   return (
     <div className="offer-strip">
       <div className="offer-strip-sub">Price starting at just</div>

@@ -54,7 +54,9 @@ export function CustomerPackageSheet({ open, pkg, onClose, onAdd }: Props) {
 
   if (!open || !pkg) return null;
 
-  const addonTotal = pkg.addons
+  const pkgData = pkg;
+
+  const addonTotal = pkgData.addons
     .filter((a) => addonNames.has(a.name))
     .reduce((s, a) => s + a.price, 0);
   const total = (variant?.price ?? 0) + addonTotal;
@@ -70,18 +72,20 @@ export function CustomerPackageSheet({ open, pkg, onClose, onAdd }: Props) {
 
   function confirm() {
     if (!variant) return;
-    const addonLabel = pkg.addons
+    const addonLabel = pkgData.addons
       .filter((a) => addonNames.has(a.name))
       .map((a) => a.name)
       .join(', ');
-    const name = addonLabel ? `${pkg.title} — ${variant.name} (+ ${addonLabel})` : `${pkg.title} — ${variant.name}`;
+    const name = addonLabel
+      ? `${pkgData.title} — ${variant.name} (+ ${addonLabel})`
+      : `${pkgData.title} — ${variant.name}`;
     onAdd({
-      id: `pkg:${pkg.id}:${variant.id}`,
+      id: `pkg:${pkgData.id}:${variant.id}`,
       name,
       price: total,
-      imageUrl: pkg.imageUrl,
-      durationMinutes: pkg.durationMinutes ?? 60,
-      packageRefId: pkg.id,
+      imageUrl: pkgData.imageUrl,
+      durationMinutes: pkgData.durationMinutes ?? 60,
+      packageRefId: pkgData.id,
     });
     onClose();
   }

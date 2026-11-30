@@ -145,7 +145,7 @@ export function PlatformGuestBrandingPage() {
           </div>
 
           <form onSubmit={(e) => void submit(e)} className="space-y-3">
-            <motionLogoBlock
+            <GuestLogoBlock
               logoUrl={logoUrl}
               setLogoUrl={setLogoUrl}
               fileRef={fileRef}
@@ -160,7 +160,7 @@ export function PlatformGuestBrandingPage() {
           </form>
 
           {salons.length > 0 ? (
-            <motionSalonList salons={salons} />
+            <GuestSalonWordmarkList salons={salons} />
           ) : null}
         </Card>
       )}
@@ -168,7 +168,7 @@ export function PlatformGuestBrandingPage() {
   );
 }
 
-function motionLogoBlock({
+function GuestLogoBlock({
   logoUrl,
   setLogoUrl,
   fileRef,
@@ -218,7 +218,7 @@ function motionLogoBlock({
   );
 }
 
-function motionSalonList({ salons }: { salons: OrgPreview[] }) {
+function GuestSalonWordmarkList({ salons }: { salons: OrgPreview[] }) {
   return (
     <div className="border-t border-line pt-4">
       <p className="text-[12px] font-semibold text-ink mb-2">Automatic titles per salon</p>

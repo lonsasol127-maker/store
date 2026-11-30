@@ -63,7 +63,7 @@ export function CustomerProfileSheet({ open, profile, phone, onClose, onSave }: 
           <label className="acct-field-lbl" htmlFor="ep-phone">
             Phone number
           </label>
-          <input id="ep-phone" className="acct-input" value={phone || draft.phone} readOnly />
+          <input id="ep-phone" className="acct-input" value={phone} readOnly />
           <label className="acct-field-lbl" htmlFor="ep-email">
             Email
           </label>

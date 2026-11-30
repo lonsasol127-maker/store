@@ -206,7 +206,7 @@ export function PlatformServiceSuggestionsPage() {
                         vertical="SALON"
                         inputClassName="inp !h-9 text-sm"
                       />
-                      <motionTwoCols i={i} row={row} setRows={setRows} />
+                      <SuggestionRowFields i={i} row={row} setRows={setRows} />
                       <button
                         type="button"
                         className="text-xs text-hot flex items-center gap-1"
@@ -237,7 +237,7 @@ export function PlatformServiceSuggestionsPage() {
   );
 }
 
-function motionTwoCols({
+function SuggestionRowFields({
   i,
   row,
   setRows,
