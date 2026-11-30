@@ -3,16 +3,31 @@ import { useTenant } from '@/context/TenantContext';
 import { WhatsAppMetaSetupModal } from '@/features/whatsapp-inbox/WhatsAppMetaSetupModal';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { FileSpreadsheet, Inbox, MessageCircle, Send, Settings2 } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import * as XLSX from 'xlsx';
+import {
+  MARKETING_PRESETS,
+  META_MARKETING_TEMPLATE_SAMPLES,
+  META_UTILITY_TEMPLATE_SAMPLES,
+  UTILITY_PRESETS,
+  marketingPresetCoverSrc,
+  smartLinkUrl,
+  type BroadcastPreset,
+} from './waMarketingPresets';
+import { Link2 } from 'lucide-react';
 
-type WaStatus = {
+export type MarketingWaStatus = {
   configured: boolean;
   dryRun: boolean;
   phoneNumberId: string | null;
   defaultLanguage: string;
-  templates: { appointmentReminder: string; marketing: string; utility: string };
+  templates: {
+    appointmentConfirmed?: string;
+    appointmentReminder: string;
+    marketing: string;
+    utility: string;
+  };
   recentMessages: {
     id: string;
     to: string;
@@ -29,7 +44,7 @@ type WaStatus = {
 };
 
 type Props = {
-  whatsapp: WaStatus;
+  whatsapp: MarketingWaStatus;
   onRefresh: () => void;
 };
 
@@ -44,10 +59,11 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
   const [testPhone, setTestPhone] = useState('');
   const [testBusy, setTestBusy] = useState(false);
   const [broadcastBusy, setBroadcastBusy] = useState(false);
-  const [reminderBusy, setReminderBusy] = useState(false);
+  const [reminderBusy, setReminderBusy] = useState<'day' | 'hour' | null>(null);
   const [category, setCategory] = useState<'UTILITY' | 'MARKETING'>('MARKETING');
   const [audience, setAudience] = useState<'customers' | 'lapsed' | 'excel'>('customers');
-  const [offerText, setOfferText] = useState('20% off this week — book on our Smart Link.');
+  const [offerText, setOfferText] = useState(MARKETING_PRESETS[0]?.offer ?? '');
+  const [selectedPresetId, setSelectedPresetId] = useState(MARKETING_PRESETS[0]?.id ?? '');
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +72,7 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
   const statusLabel = useMemo(() => {
     if (apiSending && salonIdsSaved) return 'Ready to send';
     if (whatsapp.configured && whatsapp.dryRun) return 'Dry run (API logs only)';
-    return 'Finish Meta API Setup';
+    return 'Finish WhatsApp setup';
   }, [apiSending, salonIdsSaved, whatsapp.configured, whatsapp.dryRun]);
 
   async function sendTest(e: FormEvent) {
@@ -83,22 +99,23 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
     onRefresh();
   }
 
-  async function sendReminders() {
-    setReminderBusy(true);
+  async function sendReminders(kind: 'day' | 'hour') {
+    setReminderBusy(kind);
     setError(null);
     setMessage(null);
     const res = await apiFetch('/whatsapp/appointment-reminders', {
       method: 'POST',
-      body: JSON.stringify({ dayOffset: 1 }),
+      body: JSON.stringify(kind === 'hour' ? { kind: 'hour' } : { kind: 'day', dayOffset: 1 }),
     });
     const json = await res.json().catch(() => ({}));
-    setReminderBusy(false);
+    setReminderBusy(null);
     if (!res.ok) {
       setError(json?.error?.message ?? 'Reminders failed');
       return;
     }
+    const label = kind === 'hour' ? '~1 hour before' : 'tomorrow';
     setMessage(
-      `Reminders: ${json.sent ?? 0} sent, ${json.failed ?? 0} failed, ${json.skipped ?? 0} skipped (no phone).`,
+      `${label} reminders: ${json.sent ?? 0} sent, ${json.failed ?? 0} failed, ${json.skipped ?? 0} skipped.`,
     );
     invalidateApiCache();
     onRefresh();
@@ -152,35 +169,35 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
   const formsDisabled = channelTab === 'sms' || Boolean(whatsapp.migrationHint);
 
   return (
-    <Card className="p-5 lg:col-span-2">
+    <Card className="p-5 shadow-sm border border-line/80">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-          <h2 className="font-semibold text-ink text-[15px] flex items-center gap-2">
-            <MessageCircle size={18} className="text-sky2" />
-            WhatsApp campaigns
+          <h2 className="font-display text-[17px] font-bold text-ink flex items-center gap-2">
+            <MessageCircle size={20} className="text-sky2" />
+            Campaign builder
           </h2>
-          <p className="text-[12px] text-muted mt-0.5 leading-relaxed">
-            Your salon&apos;s Meta account · utility + marketing templates · {branchLabel}
+          <p className="text-[12.5px] text-muted mt-1 leading-relaxed">
+            Win-back offers, appointment reminders, and test sends — billed on your Meta account · {branchLabel}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <PanelActions>
           <Link to="/inbox" className="btn-ghost !h-9 text-sm gap-1">
             <Inbox size={16} />
-            Business Inbox
+            Inbox
           </Link>
           <button type="button" className="btn-primary !h-9 text-sm gap-1.5" onClick={() => setShowMetaSetup(true)}>
             <Settings2 size={16} />
-            Meta API Setup
+            WhatsApp setup
           </button>
-        </div>
+        </PanelActions>
       </div>
 
       <WhatsAppStatusBlock whatsapp={whatsapp} statusLabel={statusLabel} salonIdsSaved={salonIdsSaved} apiSending={apiSending} />
 
+      <WhatsAppTemplateGuide templates={whatsapp.templates} />
+
       {whatsapp.migrationHint ? (
-        <p className="text-[12px] text-hot mb-2">
-          Run <code className="text-ink">022_whatsapp_messaging.sql</code> in Supabase to enable message logs and sends.
-        </p>
+        <p className="text-[12px] text-hot mb-2">WhatsApp campaigns are being enabled for your account.</p>
       ) : null}
 
       {error ? <p className="text-sm text-hot mt-3">{error}</p> : null}
@@ -191,8 +208,8 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
         {channelTab === 'sms' ? (
           <p className="p-4 text-[12.5px] text-muted">SMS campaigns coming soon — use WhatsApp for win-back and reminders now.</p>
         ) : (
-          <div className="p-4 grid md:grid-cols-2 gap-4 border-t border-line">
-            <form onSubmit={(e) => void sendTest(e)} className="rounded-xl border border-line p-4 space-y-3">
+          <div className="p-4 grid lg:grid-cols-2 gap-4 border-t border-line">
+            <form onSubmit={(e) => void sendTest(e)} className="rounded-xl border border-line p-4 space-y-3 h-fit">
               <h3 className="text-[13px] font-semibold text-ink">Send test</h3>
               <p className="text-[11px] text-muted -mt-1">Uses approved Meta templates on your WABA.</p>
               <input
@@ -222,12 +239,15 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
             </form>
 
             <BroadcastForm
+              orgSlug={orgKey}
               audience={audience}
               setAudience={setAudience}
               category={category}
               setCategory={setCategory}
               offerText={offerText}
               setOfferText={setOfferText}
+              selectedPresetId={selectedPresetId}
+              setSelectedPresetId={setSelectedPresetId}
               broadcastBusy={broadcastBusy}
               downloadTemplate={downloadTemplate}
               onUpload={onUpload}
@@ -239,14 +259,28 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
         )}
       </div>
 
-      <button
-        type="button"
-        className="btn-secondary !h-9 text-sm mt-4"
-        disabled={reminderBusy || formsDisabled}
-        onClick={() => void sendReminders()}
-      >
-        {reminderBusy ? 'Sending…' : "Send tomorrow's appointment reminders (utility)"}
-      </button>
+      <div className="flex flex-wrap gap-2 mt-4">
+        <button
+          type="button"
+          className="btn-secondary !h-9 text-sm"
+          disabled={reminderBusy !== null || formsDisabled}
+          onClick={() => void sendReminders('hour')}
+        >
+          {reminderBusy === 'hour' ? 'Sending…' : 'Send ~1 hour before reminders'}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary !h-9 text-sm"
+          disabled={reminderBusy !== null || formsDisabled}
+          onClick={() => void sendReminders('day')}
+        >
+          {reminderBusy === 'day' ? 'Sending…' : 'Remind guests with appointments tomorrow'}
+        </button>
+      </div>
+      <p className="text-[11px] text-muted mt-2">
+        Run the hourly button every 15–30 minutes (or automate with a cron). Booking confirmations send automatically
+        when a slot is booked with a mobile number.
+      </p>
 
       <RecentWhatsAppSends whatsapp={whatsapp} />
 
@@ -266,13 +300,73 @@ export function MarketingWhatsAppPanel({ whatsapp, onRefresh }: Props) {
   );
 }
 
+function PanelActions({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-2">{children}</div>;
+}
+
+function WhatsAppTemplateGuide({
+  templates,
+}: {
+  templates: MarketingWaStatus['templates'];
+}) {
+  const confirmed = templates.appointmentConfirmed ?? META_UTILITY_TEMPLATE_SAMPLES.appointmentConfirmed.name;
+  const reminder = templates.appointmentReminder ?? META_UTILITY_TEMPLATE_SAMPLES.appointmentReminder.name;
+  const utility = templates.utility ?? META_UTILITY_TEMPLATE_SAMPLES.salonUtility.name;
+
+  return (
+    <motion className="rounded-xl border border-line bg-bg-glass/60 p-3.5 text-[11.5px] text-secondary leading-relaxed space-y-4">
+      <div>
+        <p className="font-semibold text-ink text-[12px]">Utility templates (text — no image)</p>
+        <p className="text-[10.5px] text-muted mt-0.5">Booking confirm, reminders, short updates</p>
+      </div>
+      <TemplateSampleBlock
+        title={`${confirmed} — auto on booking`}
+        sample={META_UTILITY_TEMPLATE_SAMPLES.appointmentConfirmed.body}
+      />
+      <TemplateSampleBlock
+        title={`${reminder} — ~1h & day-before`}
+        sample={META_UTILITY_TEMPLATE_SAMPLES.appointmentReminder.body}
+      />
+      <TemplateSampleBlock title={`${utility} — utility blasts`} sample={META_UTILITY_TEMPLATE_SAMPLES.salonUtility.body} />
+
+      <motion className="border-t border-line pt-3 space-y-3">
+        <div>
+          <p className="font-semibold text-ink text-[12px]">Marketing templates (add IMAGE header in Meta)</p>
+          <p className="text-[10.5px] text-muted mt-0.5">
+            Upload an 800×418 banner per template. Body {'{{2}}'} = offer from campaign cards below. Mention Smart Link
+            in every message.
+          </p>
+        </div>
+        {META_MARKETING_TEMPLATE_SAMPLES.map((t) => (
+          <TemplateSampleBlock key={t.name} title={`${t.name} — ${t.header}`} sample={t.body} />
+        ))}
+      </motion>
+    </motion>
+  );
+}
+
+function motion({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={className}>{children}</div>;
+}
+
+function TemplateSampleBlock({ title, sample }: { title: string; sample: string }) {
+  return (
+    <div>
+      <p className="text-ink font-medium text-[11px] mb-1">{title}</p>
+      <pre className="rounded-lg bg-white/80 border border-line p-2.5 text-[10.5px] text-ink whitespace-pre-wrap font-sans leading-relaxed">
+        {sample}
+      </pre>
+    </div>
+  );
+}
+
 function WhatsAppStatusBlock({
   whatsapp,
   statusLabel,
   salonIdsSaved,
   apiSending,
 }: {
-  whatsapp: WaStatus;
+  whatsapp: MarketingWaStatus;
   statusLabel: string;
   salonIdsSaved: boolean;
   apiSending: boolean;
@@ -283,29 +377,21 @@ function WhatsAppStatusBlock({
         <span className={`chip-status ${apiSending ? '!bg-green-100 !text-green-800' : ''}`}>
           {statusLabel}
         </span>
-        {salonIdsSaved && whatsapp.salonPhoneNumberId ? (
-          <span className="text-muted">Salon Phone ID {whatsapp.salonPhoneNumberId}</span>
+        {salonIdsSaved ? (
+          <span className="text-muted">Meta IDs saved</span>
         ) : (
-          <span className="text-muted">Salon Meta IDs not saved yet</span>
+          <span className="text-muted">Save your Meta IDs in WhatsApp setup</span>
         )}
-        {whatsapp.phoneNumberId ? (
-          <span className="text-muted">Server Phone ID {whatsapp.phoneNumberId}</span>
-        ) : null}
       </div>
       <div className="ai-insight text-[12px] text-secondary leading-relaxed">
-        <b className="text-ink">LonSa does not own your WhatsApp number.</b> You connect your Meta Business account
-        in <b className="text-ink">Meta API Setup</b> (Phone Number ID for webhooks). The Cloud API token stays on the
-        API server only — campaigns and inbox share the same integration. Personalise broadcasts with customer name and
-        offer; free-form replies belong in{' '}
+        <b className="text-ink">Your salon owns the WhatsApp number.</b> Connect Meta once under{' '}
+        <b className="text-ink">WhatsApp setup</b> — campaigns and inbox use the same connection. Personalise
+        broadcasts with customer name and offer; free-form replies belong in{' '}
         <Link to="/inbox" className="text-sky2 font-semibold">
           WhatsApp Inbox
         </Link>
         .
       </div>
-      <p className="text-[11px] text-muted font-mono">
-        Templates (env): {whatsapp.templates.utility} · {whatsapp.templates.marketing} · lang{' '}
-        {whatsapp.defaultLanguage}
-      </p>
     </div>
   );
 }
@@ -319,12 +405,9 @@ function CampaignBuilderHeader({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 p-4 pb-0">
-      <div>
-        <div className="card-t text-[14px] font-semibold text-ink">Campaign builder</div>
-        <p className="card-s text-[12px] text-muted">
-          Personalised with customer name, branch, and service · Meta templates required
-        </p>
-      </div>
+      <p className="text-[12px] text-muted">
+        Test, broadcast, or upload a list — messages use your approved Meta templates.
+      </p>
       <div className="tabs flex gap-1">
         {(
           [
@@ -348,13 +431,27 @@ function CampaignBuilderHeader({
   );
 }
 
+function applyPreset(
+  preset: BroadcastPreset,
+  setCategory: (v: 'UTILITY' | 'MARKETING') => void,
+  setOfferText: (v: string) => void,
+  setSelectedPresetId: (v: string) => void,
+) {
+  setCategory(preset.category);
+  setOfferText(preset.offer);
+  setSelectedPresetId(preset.id);
+}
+
 function BroadcastForm({
+  orgSlug,
   audience,
   setAudience,
   category,
   setCategory,
   offerText,
   setOfferText,
+  selectedPresetId,
+  setSelectedPresetId,
   broadcastBusy,
   downloadTemplate,
   onUpload,
@@ -362,12 +459,15 @@ function BroadcastForm({
   disabled,
   apiSending,
 }: {
+  orgSlug: string;
   audience: string;
   setAudience: (v: 'customers' | 'lapsed' | 'excel') => void;
   category: 'UTILITY' | 'MARKETING';
   setCategory: (v: 'UTILITY' | 'MARKETING') => void;
   offerText: string;
   setOfferText: (v: string) => void;
+  selectedPresetId: string;
+  setSelectedPresetId: (v: string) => void;
   broadcastBusy: boolean;
   downloadTemplate: () => void;
   onUpload: (f: File) => void;
@@ -375,9 +475,42 @@ function BroadcastForm({
   disabled?: boolean;
   apiSending: boolean;
 }) {
+  const guestUrl = smartLinkUrl(orgSlug);
+
   return (
-    <div className="rounded-xl border border-line p-4 space-y-3">
+    <div className="rounded-xl border border-line p-4 space-y-3 lg:max-h-[640px] overflow-y-auto">
       <h3 className="text-[13px] font-semibold text-ink">Broadcast</h3>
+
+      <div className="rounded-lg border border-sky2/25 bg-sky2/5 px-3 py-2 text-[11px] text-secondary flex gap-2 items-start">
+        <Link2 size={14} className="text-sky2 shrink-0 mt-0.5" />
+        <div>
+          <span className="font-semibold text-ink">Smart Link</span> — guests log in with mobile & book:{' '}
+          <span className="font-mono text-[10px] text-ink break-all">{guestUrl}</span>
+          <Link to="/smart-link" className="text-sky2 font-semibold ml-1">
+            Preview
+          </Link>
+        </div>
+      </div>
+
+      <div>
+        <label className="lbl">Marketing campaigns (image header in Meta)</label>
+        <p className="text-[10px] text-muted -mt-1 mb-1">
+          Card art matches Meta IMAGE ratio (800×418). Replace files in{' '}
+          <span className="font-mono">public/marketing/wa-presets/</span> when your creatives are ready.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-1 max-h-[280px] overflow-y-auto pr-0.5">
+          {MARKETING_PRESETS.map((preset) => (
+            <MarketingPresetCard
+              key={preset.id}
+              preset={preset}
+              active={selectedPresetId === preset.id && category === 'MARKETING'}
+              disabled={Boolean(disabled)}
+              onPick={() => applyPreset(preset, setCategory, setOfferText, setSelectedPresetId)}
+            />
+          ))}
+        </div>
+      </div>
+
       <select
         className="inp !h-9 text-sm w-full"
         value={audience}
@@ -394,16 +527,39 @@ function BroadcastForm({
         onChange={(e) => setCategory(e.target.value as 'UTILITY' | 'MARKETING')}
         disabled={disabled}
       >
-        <option value="MARKETING">Marketing template</option>
-        <option value="UTILITY">Utility template</option>
+        <option value="MARKETING">Marketing template (image + Smart Link copy)</option>
+        <option value="UTILITY">Utility template (text only)</option>
       </select>
+      {category === 'UTILITY' ? (
+        <select
+          className="inp !h-9 text-sm w-full"
+          defaultValue=""
+          disabled={disabled}
+          onChange={(e) => {
+            const preset = UTILITY_PRESETS.find((p) => p.id === e.target.value);
+            if (preset) applyPreset(preset, setCategory, setOfferText, setSelectedPresetId);
+            e.target.value = '';
+          }}
+        >
+          <option value="">Utility message suggestion…</option>
+          {UTILITY_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      ) : null}
       <textarea
-        className="inp text-sm min-h-[72px]"
+        className="inp text-sm min-h-[88px]"
         value={offerText}
         onChange={(e) => setOfferText(e.target.value)}
-        placeholder="Offer line for template variable {{2}}"
+        placeholder="Offer line for Meta {{2}} — include Smart Link login & book steps"
         disabled={disabled}
       />
+      <p className="text-[10px] text-muted -mt-1">
+        Pair with an IMAGE header in WhatsApp Manager (salon banner). Customers open{' '}
+        <span className="font-mono">{guestUrl}</span> from your site / QR / Smart Link page.
+      </p>
       {audience === 'excel' ? (
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-secondary !h-9 text-sm" onClick={downloadTemplate} disabled={disabled}>
@@ -441,23 +597,83 @@ function BroadcastForm({
   );
 }
 
-function RecentWhatsAppSends({ whatsapp }: { whatsapp: WaStatus }) {
+function MarketingPresetCard({
+  preset,
+  active,
+  disabled,
+  onPick,
+}: {
+  preset: BroadcastPreset;
+  active: boolean;
+  disabled: boolean;
+  onPick: () => void;
+}) {
+  const card = preset.card;
+  if (!card) return null;
+
+  const cover = marketingPresetCoverSrc(preset.id, card.coverSrc);
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onPick}
+      className={`text-left rounded-xl border overflow-hidden transition-all ${active ? 'border-sky2 ring-2 ring-sky2/30 shadow-lg scale-[1.01]' : 'border-line hover:border-sky2/45 hover:shadow-md'} ${disabled ? 'opacity-50' : ''}`}
+    >
+      <div className="relative aspect-[800/418] w-full overflow-hidden bg-ink/5">
+        <img
+          src={cover}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+          loading="lazy"
+          decoding="async"
+        />
+        <div className={`absolute inset-0 bg-gradient-to-t from-ink/75 via-ink/15 to-transparent`} />
+        <div
+          className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${card.accentClass} mix-blend-soft-light opacity-60`}
+        />
+        <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[8px] font-bold uppercase tracking-wide text-ink shadow-sm">
+          <Link2 size={10} className="text-sky2" aria-hidden />
+          Smart Link
+        </span>
+        <span className="absolute top-2 left-2 rounded-md bg-ink/55 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
+          {card.tag}
+        </span>
+        <p className="absolute bottom-2 left-2.5 right-2 text-[11px] font-semibold leading-snug text-white drop-shadow-md">
+          {card.headline}
+        </p>
+      </div>
+      <div className="p-2.5 bg-white/95 border-t border-line/60">
+        <p className="text-[9.5px] text-muted line-clamp-2 leading-relaxed">{preset.offer}</p>
+        <p className="text-[8px] text-muted/80 mt-1">Meta header: {card.metaImageHint}</p>
+      </div>
+    </button>
+  );
+}
+
+function RecentWhatsAppSends({ whatsapp }: { whatsapp: MarketingWaStatus }) {
   if (!whatsapp.recentMessages?.length) {
     return (
       <p className="text-[12px] text-muted mt-4 border-t border-line pt-4">
-        No sends logged yet — run a test or broadcast (dry run still creates rows after migration 022).
+        No sends logged yet. Send a test message or a small broadcast to see delivery status here.
       </p>
     );
   }
   return (
     <div className="mt-4 border-t border-line pt-4">
       <h3 className="text-[12px] font-semibold text-ink mb-2">Recent sends</h3>
-      <ul className="text-[11px] text-muted space-y-1 max-h-32 overflow-y-auto">
+      <ul className="text-[11.5px] space-y-2 max-h-40 overflow-y-auto">
         {whatsapp.recentMessages.slice(0, 12).map((m) => (
-          <li key={m.id}>
-            <span className="text-ink font-mono">{m.to}</span> · {m.template} ·{' '}
-            <span className={m.status === 'FAILED' ? 'text-hot' : 'text-sky2'}>{m.status}</span>
-            {m.error ? ` — ${m.error}` : null}
+          <li key={m.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 panel-inset !py-2 !px-2.5">
+            <span className="text-ink font-medium">{m.name || m.to}</span>
+            <span className="text-muted font-mono text-[10px]">{m.to}</span>
+            <span className="text-muted">· {m.template}</span>
+            <span
+              className={`ml-auto text-[10px] font-bold uppercase ${m.status === 'FAILED' ? 'text-hot' : 'text-sky2'}`}
+            >
+              {m.status}
+            </span>
+            {m.error ? <span className="w-full text-[10px] text-hot">{m.error}</span> : null}
           </li>
         ))}
       </ul>

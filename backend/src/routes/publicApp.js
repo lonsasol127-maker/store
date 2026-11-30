@@ -13,6 +13,8 @@ import { asyncHandler } from '../lib/asyncHandler.js';
 import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 import { resolveGuestBrandingForApp, DEFAULT_GUEST_APP_SEAL } from '../lib/orgBranding.js';
 import * as platformGuestAppBrandingModel from '../models/platformGuestAppBrandingModel.js';
+import { getWhatsAppConfig } from '../config/whatsapp.js';
+import * as whatsappService from '../services/whatsappService.js';
 
 const publicApp = express.Router();
 
@@ -125,6 +127,30 @@ publicApp.get(
         staffMemberId,
       }),
     );
+  }),
+);
+
+/** Meta WhatsApp webhook — shared URL for all salons; routing uses phone_number_id per org. */
+publicApp.get(
+  `${API_PREFIX}/public/whatsapp/webhook`,
+  asyncHandler(async (req, res) => {
+    const mode = String(req.query['hub.mode'] ?? '');
+    const token = String(req.query['hub.verify_token'] ?? '');
+    const challenge = req.query['hub.challenge'];
+    const cfg = getWhatsAppConfig();
+    if (mode === 'subscribe' && token && token === cfg.verifyToken) {
+      res.status(200).send(String(challenge ?? ''));
+      return;
+    }
+    res.sendStatus(403);
+  }),
+);
+
+publicApp.post(
+  `${API_PREFIX}/public/whatsapp/webhook`,
+  asyncHandler(async (req, res) => {
+    await whatsappService.handleWebhookStatusUpdate(req.body ?? {});
+    res.sendStatus(200);
   }),
 );
 

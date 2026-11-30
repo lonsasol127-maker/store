@@ -1,4 +1,4 @@
-import { getWhatsAppConfig, isWhatsAppConfigured } from '../config/whatsapp.js';
+import { getOrgWhatsAppRuntime, isOrgWhatsAppConfigured } from '../config/whatsappOrg.js';
 import { toWhatsAppE164 } from '../lib/phoneE164.js';
 import * as whatsappCloudClient from '../lib/whatsappCloudClient.js';
 import * as whatsappInboxModel from '../models/whatsappInboxModel.js';
@@ -13,7 +13,7 @@ export async function getInboxSummary(orgId) {
 
 export async function getInboxSnapshot(orgId) {
   const ready = await whatsappInboxModel.inboxTableReady();
-  const configured = isWhatsAppConfigured();
+  const configured = await isOrgWhatsAppConfigured(orgId);
   if (!ready) {
     return {
       mode: configured ? 'live' : 'setup',
@@ -50,13 +50,13 @@ export async function sendInboxReply(orgId, { waId, text, contactName, phoneDisp
 
   const ready = await whatsappInboxModel.inboxTableReady();
   const now = Date.now();
-  const cfg = getWhatsAppConfig();
+  const cfg = await getOrgWhatsAppRuntime(orgId);
   let providerMessageId = null;
 
   if (cfg.dryRun) {
     providerMessageId = `dry_${now}`;
   } else {
-    const res = await whatsappCloudClient.sendTextMessage(e164, text);
+    const res = await whatsappCloudClient.sendTextMessage(cfg, e164, text);
     providerMessageId = res.messageId;
   }
 
@@ -118,25 +118,17 @@ export async function recordInboundMessage(orgId, { from, name, text, messageId 
 
 async function resolveOrgIdFromWebhook(value) {
   const phoneNumberId = value?.metadata?.phone_number_id;
-  const { getWhatsAppConfig } = await import('../config/whatsapp.js');
-  const cfg = getWhatsAppConfig();
+  if (!phoneNumberId) return null;
+
   const { getSupabaseAdmin } = await import('../lib/supabase.js');
-  const { data: orgs } = await getSupabaseAdmin().from('organization').select('id, settings').limit(100);
+  const { data: orgs } = await getSupabaseAdmin().from('organization').select('id, settings').limit(500);
   if (!orgs?.length) return null;
 
-  if (phoneNumberId) {
-    const match = orgs.find((o) => {
-      const pid = o.settings?.whatsapp?.phoneNumberId;
-      return pid && String(pid) === String(phoneNumberId);
-    });
-    if (match) return match.id;
-  }
-
-  if (cfg.phoneNumberId && String(cfg.phoneNumberId) === String(phoneNumberId)) {
-    if (orgs.length === 1) return orgs[0].id;
-  }
-
-  return orgs.length === 1 ? orgs[0].id : null;
+  const match = orgs.find((o) => {
+    const pid = o.settings?.whatsapp?.phoneNumberId;
+    return pid && String(pid) === String(phoneNumberId);
+  });
+  return match?.id ?? null;
 }
 
 /** Map Meta webhook inbound to org via phone_number_id (settings.whatsapp) or single-org fallback. */

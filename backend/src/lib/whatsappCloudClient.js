@@ -1,25 +1,15 @@
-import { getWhatsAppConfig } from '../config/whatsapp.js';
-
-function graphUrl(path) {
-  const { apiVersion, phoneNumberId } = getWhatsAppConfig();
-  return `https://graph.facebook.com/${apiVersion}/${phoneNumberId}${path}`;
+function graphUrl(cfg, path) {
+  return `https://graph.facebook.com/${cfg.apiVersion}/${cfg.phoneNumberId}${path}`;
 }
 
-function authHeaders() {
-  const { token } = getWhatsAppConfig();
+function authHeaders(cfg) {
   return {
-    Authorization: `Bearer ${token}`,
+    Authorization: `Bearer ${cfg.token}`,
     'Content-Type': 'application/json',
   };
 }
 
-/**
- * @param {string} toE164 digits only e.g. 919876543210
- * @param {{ name: string, language: string, bodyParams?: string[], headerParams?: string[] }} template
- */
-export async function sendTemplateMessage(toE164, template) {
-  const cfg = getWhatsAppConfig();
-
+export async function sendTemplateMessage(cfg, toE164, template) {
   if (cfg.dryRun) {
     return {
       dryRun: true,
@@ -53,9 +43,9 @@ export async function sendTemplateMessage(toE164, template) {
     },
   };
 
-  const res = await fetch(graphUrl('/messages'), {
+  const res = await fetch(graphUrl(cfg, '/messages'), {
     method: 'POST',
-    headers: authHeaders(),
+    headers: authHeaders(cfg),
     body: JSON.stringify(body),
   });
 
@@ -76,8 +66,7 @@ export async function sendTemplateMessage(toE164, template) {
 }
 
 /** Free-form reply inside customer 24h window (session message). */
-export async function sendTextMessage(toE164, body) {
-  const cfg = getWhatsAppConfig();
+export async function sendTextMessage(cfg, toE164, body) {
   const text = String(body ?? '').trim().slice(0, 4096);
   if (!text) {
     const err = new Error('Empty message');
@@ -89,9 +78,9 @@ export async function sendTextMessage(toE164, body) {
     return { dryRun: true, messageId: `dry_txt_${Date.now()}`, preview: { to: toE164, body: text } };
   }
 
-  const res = await fetch(graphUrl('/messages'), {
+  const res = await fetch(graphUrl(cfg, '/messages'), {
     method: 'POST',
-    headers: authHeaders(),
+    headers: authHeaders(cfg),
     body: JSON.stringify({
       messaging_product: 'whatsapp',
       to: toE164,
@@ -110,10 +99,9 @@ export async function sendTextMessage(toE164, body) {
   return { dryRun: false, messageId: json?.messages?.[0]?.id ?? null, raw: json };
 }
 
-export async function listMessageTemplates() {
-  const cfg = getWhatsAppConfig();
+export async function listMessageTemplates(cfg) {
   if (!cfg.businessAccountId) {
-    return { templates: [], hint: 'Set WHATSAPP_BUSINESS_ACCOUNT_ID to list templates from Meta.' };
+    return { templates: [], hint: 'Save WhatsApp Business Account ID in WhatsApp setup.' };
   }
   if (cfg.dryRun) {
     return {
@@ -126,7 +114,7 @@ export async function listMessageTemplates() {
   }
 
   const url = `https://graph.facebook.com/${cfg.apiVersion}/${cfg.businessAccountId}/message_templates?limit=100&fields=name,status,category,language`;
-  const res = await fetch(url, { headers: authHeaders() });
+  const res = await fetch(url, { headers: authHeaders(cfg) });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(json?.error?.message ?? 'Could not load templates');

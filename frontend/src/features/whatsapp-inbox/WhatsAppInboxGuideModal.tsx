@@ -36,8 +36,11 @@ function GuideModalBody({ onOpenSetup }: { onOpenSetup: () => void }) {
       title: '1. Connect Meta',
       body: (
         <>
-          Open <button type="button" className="text-sky2 font-semibold underline" onClick={onOpenSetup}>Meta API Setup</button>,
-          enter your Phone Number ID and webhook token, then save. Run migration 023 in Supabase for inbox tables.
+          Open{' '}
+          <button type="button" className="text-sky2 font-semibold underline" onClick={onOpenSetup}>
+            WhatsApp setup
+          </button>
+          , copy the webhook URL into Meta, enter your Phone Number ID, and save.
         </>
       ),
       className: 'bg-sky2/10 border border-sky2/20',

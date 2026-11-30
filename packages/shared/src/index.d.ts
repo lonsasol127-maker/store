@@ -5,6 +5,11 @@ export const LOCAL_WEB_ORIGIN: 'http://localhost:5173';
 
 export function trimTrailingSlash(value: unknown): string;
 export function resolveWebOrigins(env?: Record<string, string | undefined>): string[];
+export const WHATSAPP_WEBHOOK_PATH: '/api/v1/public/whatsapp/webhook';
+export const LONSA_PUBLIC_ORIGIN: 'https://www.lonsa.in';
+export const WHATSAPP_WEBHOOK_CALLBACK_URL: 'https://www.lonsa.in/api/v1/public/whatsapp/webhook';
+export function resolvePublicWebhookCallbackUrl(env?: Record<string, string | undefined>): string;
+
 export function resolveApiBase(options: {
   apiUrlFromEnv?: string;
   isDev: boolean;

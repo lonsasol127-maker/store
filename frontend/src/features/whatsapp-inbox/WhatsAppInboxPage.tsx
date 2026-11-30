@@ -98,7 +98,7 @@ export function WhatsAppInboxPage() {
     setDraft('');
 
     if (!inboxReady) {
-      setSetupHint('Run migration 023 in Supabase, then save Meta API Setup.');
+      setSetupHint('WhatsApp inbox is not ready yet. Contact support if this continues.');
       return;
     }
     const res = await apiFetch('/whatsapp/inbox/reply', {
@@ -106,7 +106,7 @@ export function WhatsAppInboxPage() {
       body: JSON.stringify({ waId: active.waId, text }),
     });
     if (!res.ok) {
-      setSetupHint('Could not send — check Meta API Setup and server WhatsApp env.');
+      setSetupHint('Could not send. Open WhatsApp setup and check your Meta connection.');
       return;
     }
     setSetupHint(null);
@@ -143,7 +143,7 @@ export function WhatsAppInboxPage() {
     if (!text) return;
 
     if (!inboxReady) {
-      setSetupHint('Run migration 023 before starting new chats.');
+      setSetupHint('WhatsApp inbox is not ready yet. Contact support if this continues.');
       return;
     }
     const res = await apiFetch('/whatsapp/inbox/new', {
@@ -151,7 +151,7 @@ export function WhatsAppInboxPage() {
       body: JSON.stringify({ phone: waId, name: contactName, message: text }),
     });
     if (!res.ok) {
-      setSetupHint('Could not send — complete Meta API Setup.');
+      setSetupHint('Could not send. Complete WhatsApp setup first.');
       return;
     }
     setShowNewChat(false);
@@ -185,15 +185,13 @@ export function WhatsAppInboxPage() {
         subtitle={
           <>
             Manage client chats, templates &amp; unread items · {branchLabel} ·{' '}
-            <span className="text-ink font-semibold">
-              {metaLive ? 'Live Meta Cloud API' : 'Finish Meta API Setup'}
-            </span>
+            <span className="text-ink font-semibold">{metaLive ? 'Connected' : 'Setup required'}</span>
           </>
         }
         actions={
           <>
             <span className={`chip-status ${metaLive ? '' : '!bg-amber-50 !text-amber-800'}`}>
-              {metaLive ? 'Meta Live' : 'Setup required'}
+              {metaLive ? 'WhatsApp on' : 'Setup required'}
             </span>
             <button type="button" className="btn-ghost !h-9 text-sm gap-1" onClick={() => setShowGuide(true)}>
               <BookOpen size={16} />
@@ -205,7 +203,7 @@ export function WhatsAppInboxPage() {
             </button>
             <button type="button" className="btn-primary !h-9 text-sm gap-1.5" onClick={() => setShowMetaSetup(true)}>
               <Settings2 size={16} />
-              Meta API Setup
+              WhatsApp setup
             </button>
           </>
         }
@@ -213,7 +211,7 @@ export function WhatsAppInboxPage() {
 
       {migrationRequired ? (
         <p className="text-[12.5px] text-hot mb-3">
-          Run <code className="text-ink">023_whatsapp_inbox.sql</code> in Supabase to enable the live inbox.
+          WhatsApp inbox is being enabled for your account. Try again later or contact support.
         </p>
       ) : null}
       {setupHint ? <p className="text-[12.5px] text-hot mb-3">{setupHint}</p> : null}
@@ -259,7 +257,6 @@ export function WhatsAppInboxPage() {
           active={active}
           metaLive={metaLive}
           salon={salon}
-          orgSlug={orgKey}
           winOpen={winOpen}
           onOpenSetup={() => setShowMetaSetup(true)}
         />
@@ -443,7 +440,7 @@ function ChatCenterPanel({
         <MessageCircle size={40} className="text-sky2 opacity-80" />
         <p className="font-semibold text-ink mt-4">Select a WhatsApp conversation</p>
         <p className="text-[12.5px] text-muted mt-1">
-          {canSend ? 'Chats from Meta webhooks appear here.' : 'Complete Meta API Setup and migration 023 to start.'}
+          {canSend ? 'Customer chats appear here when they message you on WhatsApp.' : 'Complete WhatsApp setup to start.'}
         </p>
       </div>
     );
@@ -573,9 +570,9 @@ function ChatComposer({
           className="inp flex-1 !h-10"
           placeholder={
             !canSend
-              ? 'Run migration 023 and Meta API Setup to send'
+              ? 'Complete WhatsApp setup to send messages'
               : !metaLive
-                ? 'Server WhatsApp token missing — messages may not deliver'
+                ? 'Finish WhatsApp setup — messages may not deliver yet'
                 : winOpen
                   ? 'Type a WhatsApp reply…'
                   : '24h window closed — use templates from Marketing or quick chips'
@@ -602,14 +599,12 @@ function ContactSidePanel({
   active,
   metaLive,
   salon,
-  orgSlug,
   winOpen,
   onOpenSetup,
 }: {
   active: WaInboxThread | null;
   metaLive: boolean;
   salon: string;
-  orgSlug: string;
   winOpen: boolean;
   onOpenSetup: () => void;
 }) {
@@ -628,7 +623,7 @@ function ContactSidePanel({
         </div>
       </div>
       <div className="rounded-xl p-3.5 space-y-1.5 text-[12px] bg-bg-glass">
-        <ContactSideRows active={active} winOpen={winOpen} orgSlug={orgSlug} />
+        <ContactSideRows active={active} winOpen={winOpen} />
       </div>
       <div className="flex flex-col gap-2">
         <Link to="/calendar" className="btn-ghost w-full !h-9 text-sm justify-center gap-1.5">
@@ -642,13 +637,13 @@ function ContactSidePanel({
       </div>
       {!metaLive ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-[11.5px] text-secondary leading-snug">
-          <div className="font-bold text-amber-900 mb-1">Meta not connected</div>
+          <div className="font-bold text-amber-900 mb-1">WhatsApp not connected</div>
           <p>
-            Save your Phone Number ID in{' '}
+            Open{' '}
             <button type="button" className="text-sky2 font-semibold underline" onClick={onOpenSetup}>
-              Meta API Setup
+              WhatsApp setup
             </button>{' '}
-            and configure server WhatsApp env to deliver messages.
+            and save your Meta IDs to receive and send messages.
           </p>
         </div>
       ) : null}
@@ -656,29 +651,17 @@ function ContactSidePanel({
   );
 }
 
-function ContactSideRows({
-  active,
-  winOpen,
-  orgSlug,
-}: {
-  active: WaInboxThread;
-  winOpen: boolean;
-  orgSlug: string;
-}) {
+function ContactSideRows({ active, winOpen }: { active: WaInboxThread; winOpen: boolean }) {
   return (
     <>
-      <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted">Salon profile</div>
+      <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted">Customer</div>
       <div className="flex justify-between gap-2">
-        <span className="text-muted">Favourite</span>
+        <span className="text-muted">Favourite service</span>
         <b className="text-ink truncate">{active.fav || '—'}</b>
       </div>
       <div className="flex justify-between">
-        <span className="text-muted">24h window</span>
+        <span className="text-muted">24h reply window</span>
         <b className="text-ink">{winOpen ? 'Active' : 'Expired'}</b>
-      </div>
-      <div className="flex justify-between">
-        <span className="text-muted">Tenant scope</span>
-        <b className="text-ink">{orgSlug}</b>
       </div>
     </>
   );

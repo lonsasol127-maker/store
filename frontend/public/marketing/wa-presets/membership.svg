@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 418" role="img" aria-label="Loyalty placeholder">
+  <rect width="800" height="418" fill="#3b0764"/>
+  <polygon points="400,70 430,150 520,150 445,200 470,285 400,235 330,285 355,200 280,150 370,150" fill="#fbbf24" opacity="0.9"/>
+  <text x="48" y="330" font-family="system-ui,sans-serif" font-size="42" font-weight="700" fill="#fef3c7">VIP members</text>
+  <text x="52" y="375" font-family="system-ui,sans-serif" font-size="22" fill="#d8b4fe">Redeem perks on Smart Link</text>
+</svg>

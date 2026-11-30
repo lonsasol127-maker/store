@@ -313,6 +313,10 @@ export async function createGuestCartBookings(req, orgSlug, body) {
         status: 'CONFIRMED',
         price,
       });
+      if (created.length === 0) {
+        const { queueBookingConfirmationWhatsApp } = await import('./whatsappAppointmentMessages.js');
+        queueBookingConfirmationWhatsApp(org.id, row, { phoneHint: customer?.phone });
+      }
       created.push(mapGuestAppointment(row, ctx));
     }
   }

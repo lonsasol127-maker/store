@@ -84,6 +84,36 @@ export async function listOrgGuestBrandingRows(orgIds) {
   return map;
 }
 
+/** Salon WhatsApp (Meta) settings — merged into organization.settings.whatsapp (multi-tenant). */
+export async function mergeOrgWhatsappSettings(orgId, patch) {
+  const row = await getOrganizationRow(orgId);
+  if (!row) {
+    const err = new Error('Organization not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const settings = row.settings && typeof row.settings === 'object' ? { ...row.settings } : {};
+  const wa =
+    settings.whatsapp && typeof settings.whatsapp === 'object' ? { ...settings.whatsapp } : {};
+
+  for (const [key, value] of Object.entries(patch ?? {})) {
+    if (value === undefined) continue;
+    const trimmed = String(value ?? '').trim();
+    if (key === 'cloudToken') {
+      if (trimmed) wa.cloudToken = trimmed;
+      continue;
+    }
+    if (!trimmed) delete wa[key];
+    else wa[key] = trimmed;
+  }
+
+  settings.whatsapp = wa;
+  const { error } = await sb().from('organization').update({ settings }).eq('id', orgId);
+  if (error) throw error;
+  return wa;
+}
+
 /** Superadmin: upsert guest header branding (org_guest_branding). */
 export async function mergeOrganizationBranding(orgId, patch, updatedBy = null) {
   const row = await getOrganizationRow(orgId);
@@ -491,6 +521,95 @@ export async function getAppointment(orgId, id) {
     .maybeSingle();
   if (error) throw error;
   return data;
+}
+
+const WA_NOTICE_COLUMNS = {
+  confirmation: 'wa_confirmation_sent_at',
+  reminder_1h: 'wa_reminder_1h_sent_at',
+  reminder_day: 'wa_reminder_day_sent_at',
+};
+
+export async function markAppointmentWaNotice(appointmentId, kind) {
+  const col = WA_NOTICE_COLUMNS[kind];
+  if (!col) return;
+  const { error } = await sb()
+    .from('appointment')
+    .update({ [col]: new Date().toISOString() })
+    .eq('id', appointmentId);
+  if (error && !/wa_.*_sent_at/i.test(String(error.message ?? ''))) throw error;
+}
+
+function mapApptNotifyRow(row) {
+  const phone = row.customer?.phone ?? null;
+  return {
+    ...row,
+    customer: undefined,
+    customer_phone: phone,
+  };
+}
+
+/** Appointments in [from, to) for WhatsApp utility sends. */
+export async function listAppointmentsForNotify(
+  orgId,
+  { from, to, onlyIfNotSent = null } = {},
+) {
+  let query = sb()
+    .from('appointment')
+    .select(
+      `id, customer_name, service_name, starts_at, status, customer_id, org_id,
+      wa_confirmation_sent_at, wa_reminder_1h_sent_at, wa_reminder_day_sent_at,
+      customer:customer_id ( phone )`,
+    )
+    .eq('org_id', orgId)
+    .gte('starts_at', from)
+    .lt('starts_at', to)
+    .in('status', ['CONFIRMED', 'PENDING']);
+
+  if (onlyIfNotSent && WA_NOTICE_COLUMNS[onlyIfNotSent]) {
+    query = query.is(WA_NOTICE_COLUMNS[onlyIfNotSent], null);
+  } else if (onlyIfNotSent && onlyIfNotSent.startsWith('wa_')) {
+    query = query.is(onlyIfNotSent, null);
+  }
+
+  const { data, error } = await query.order('starts_at', { ascending: true });
+  if (error) {
+    if (/wa_.*_sent_at|does not exist/i.test(String(error.message ?? ''))) {
+      return listAppointmentsForNotifyLegacy(orgId, { from, to });
+    }
+    throw error;
+  }
+  return (data ?? []).map(mapApptNotifyRow);
+}
+
+async function listAppointmentsForNotifyLegacy(orgId, { from, to }) {
+  const { data, error } = await sb()
+    .from('appointment')
+    .select('id, customer_name, service_name, starts_at, status, customer_id, org_id')
+    .eq('org_id', orgId)
+    .gte('starts_at', from)
+    .lt('starts_at', to)
+    .in('status', ['CONFIRMED', 'PENDING'])
+    .order('starts_at', { ascending: true });
+  if (error) throw error;
+  const rows = data ?? [];
+  const withPhone = await Promise.all(
+    rows.map(async (row) => {
+      let customer_phone = null;
+      if (row.customer_id) {
+        const c = await getCustomerById(orgId, row.customer_id);
+        customer_phone = c?.phone ?? null;
+      }
+      return { ...row, customer_phone };
+    }),
+  );
+  return withPhone;
+}
+
+/** Legacy name — day-before reminders for a given IST day offset. */
+export async function listAppointmentsForReminders(orgId, { dayOffset = 1 } = {}) {
+  const { istDayBounds } = await import('../lib/formatters.js');
+  const { from, to } = istDayBounds(dayOffset);
+  return listAppointmentsForNotify(orgId, { from, to, onlyIfNotSent: 'reminder_day' });
 }
 
 /** Count appointments per IST day offset for one branch (inclusive range). */

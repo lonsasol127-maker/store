@@ -76,6 +76,9 @@ export async function createBooking({ name, phone, serviceId, slot, orgSlug, day
     price,
   });
 
+  const { queueBookingConfirmationWhatsApp } = await import('./whatsappAppointmentMessages.js');
+  queueBookingConfirmationWhatsApp(org.id, row, { phoneHint: phone });
+
   return {
     ok: true,
     appointmentId: row.id,

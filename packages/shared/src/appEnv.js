@@ -49,6 +49,18 @@ export function resolveApiBase({ apiUrlFromEnv, isDev, browserOrigin }) {
   return LOCAL_API_BASE;
 }
 
+/** All salons paste the same callback in Meta → WhatsApp → Configuration. */
+export const WHATSAPP_WEBHOOK_PATH = '/api/v1/public/whatsapp/webhook';
+export const LONSA_PUBLIC_ORIGIN = 'https://www.lonsa.in';
+export const WHATSAPP_WEBHOOK_CALLBACK_URL = `${LONSA_PUBLIC_ORIGIN}${WHATSAPP_WEBHOOK_PATH}`;
+
+/** Meta webhook URL shown in CRM — default LonSa production; optional WHATSAPP_PUBLIC_WEBHOOK_ORIGIN override. */
+export function resolvePublicWebhookCallbackUrl(env = {}) {
+  const explicit = trimTrailingSlash(env.WHATSAPP_PUBLIC_WEBHOOK_ORIGIN);
+  if (explicit) return `${explicit}${WHATSAPP_WEBHOOK_PATH}`;
+  return WHATSAPP_WEBHOOK_CALLBACK_URL;
+}
+
 export function deploymentLabel(env = {}) {
   if (env.VERCEL === '1' || env.VERCEL === 'true' || env.VERCEL) return 'vercel';
   if (env.NODE_ENV === 'production') return 'production';

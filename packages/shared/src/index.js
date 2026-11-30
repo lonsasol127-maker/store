@@ -42,5 +42,9 @@ export {
   trimTrailingSlash,
   resolveWebOrigins,
   resolveApiBase,
+  WHATSAPP_WEBHOOK_PATH,
+  LONSA_PUBLIC_ORIGIN,
+  WHATSAPP_WEBHOOK_CALLBACK_URL,
+  resolvePublicWebhookCallbackUrl,
   deploymentLabel,
 } from './appEnv.js';

@@ -166,6 +166,10 @@ export async function createAppointment(orgId, branchId, body) {
   }
 
   const created = await crmModel.insertAppointment(row);
+  const { queueBookingConfirmationWhatsApp } = await import('./whatsappAppointmentMessages.js');
+  queueBookingConfirmationWhatsApp(orgId, created, {
+    phoneHint: body.customerPhone ?? body.phone ?? linked?.phone,
+  });
   const { factor } = await getBranchPricingFactor(orgId, branchId);
   const mapped = mapAppointment(created, factor);
 

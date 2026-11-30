@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 418" role="img" aria-label="Weekly offer placeholder">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fce7f6"/>
+      <stop offset="45%" stop-color="#e9d5ff"/>
+      <stop offset="100%" stop-color="#bae6fd"/>
+    </linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="40"/></filter>
+  </defs>
+  <rect width="800" height="418" fill="url(#bg)"/>
+  <circle cx="680" cy="80" r="120" fill="#D13095" opacity="0.25" filter="url(#blur)"/>
+  <circle cx="120" cy="320" r="100" fill="#0ea5e9" opacity="0.2" filter="url(#blur)"/>
+  <text x="48" y="200" font-family="system-ui,sans-serif" font-size="72" font-weight="800" fill="#1e1b2e">20% OFF</text>
+  <text x="52" y="248" font-family="system-ui,sans-serif" font-size="28" font-weight="600" fill="#5b21b6">Book on Smart Link</text>
+  <text x="52" y="360" font-family="system-ui,sans-serif" font-size="18" fill="#64748b">Salon banner · replace with your JPG</text>
+</svg>

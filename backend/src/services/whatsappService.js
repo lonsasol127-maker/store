@@ -1,4 +1,6 @@
-import { getWhatsAppConfig, isWhatsAppConfigured } from '../config/whatsapp.js';
+import { resolvePublicWebhookCallbackUrl } from '@lon-crm/shared';
+import { getWhatsAppConfig } from '../config/whatsapp.js';
+import { getOrgWhatsAppRuntime, isOrgWhatsAppConfigured } from '../config/whatsappOrg.js';
 import { toWhatsAppE164 } from '../lib/phoneE164.js';
 import * as whatsappCloudClient from '../lib/whatsappCloudClient.js';
 import * as whatsappMessageModel from '../models/whatsappMessageModel.js';
@@ -14,10 +16,10 @@ function mapDeliveryStatus(providerStatus) {
   return 'SENT';
 }
 
-export function getIntegrationStatus() {
-  const cfg = getWhatsAppConfig();
+export async function getIntegrationStatus(orgId) {
+  const cfg = await getOrgWhatsAppRuntime(orgId);
   return {
-    configured: isWhatsAppConfigured(),
+    configured: await isOrgWhatsAppConfigured(orgId),
     dryRun: cfg.dryRun,
     phoneNumberId: cfg.phoneNumberId ? `${cfg.phoneNumberId.slice(0, 4)}…` : null,
     defaultLanguage: cfg.defaultLanguage,
@@ -27,7 +29,7 @@ export function getIntegrationStatus() {
 }
 
 export async function getOrgWhatsAppDashboard(orgId) {
-  const status = getIntegrationStatus();
+  const status = await getIntegrationStatus(orgId);
   let logs = [];
   try {
     logs = await whatsappMessageModel.listRecentMessageLogs(orgId, 30);
@@ -49,11 +51,13 @@ export async function getOrgWhatsAppDashboard(orgId) {
     if (s && typeof s === 'object') {
       const pid = String(s.phoneNumberId ?? '').trim();
       const waba = String(s.wabaId ?? '').trim();
+      const tokenSaved = Boolean(String(s.cloudToken ?? '').trim());
       salonMeta = {
-        salonMetaConfigured: Boolean(pid),
+        salonMetaConfigured: Boolean(pid && tokenSaved),
         salonPhoneNumberId: pid ? `${pid.slice(0, 4)}…${pid.slice(-4)}` : null,
         salonWabaId: waba ? `${waba.slice(0, 4)}…` : null,
         orgSlug: org?.slug ?? null,
+        accessTokenSaved: tokenSaved,
       };
     }
   } catch {
@@ -78,8 +82,9 @@ export async function getOrgWhatsAppDashboard(orgId) {
   };
 }
 
-export async function listTemplates() {
-  return whatsappCloudClient.listMessageTemplates();
+export async function listTemplates(orgId) {
+  const cfg = await getOrgWhatsAppRuntime(orgId);
+  return whatsappCloudClient.listMessageTemplates(cfg);
 }
 
 /**
@@ -94,7 +99,7 @@ export async function sendOneTemplate(orgId, opts) {
     throw err;
   }
 
-  const cfg = getWhatsAppConfig();
+  const cfg = await getOrgWhatsAppRuntime(orgId);
   const language = opts.language || cfg.defaultLanguage;
   const category = opts.category === 'MARKETING' ? 'MARKETING' : 'UTILITY';
 
@@ -111,7 +116,7 @@ export async function sendOneTemplate(orgId, opts) {
   });
 
   try {
-    const result = await whatsappCloudClient.sendTemplateMessage(e164, {
+    const result = await whatsappCloudClient.sendTemplateMessage(cfg, e164, {
       name: opts.templateName,
       language,
       bodyParams: opts.bodyParams,
@@ -145,7 +150,6 @@ export async function sendOneTemplate(orgId, opts) {
 }
 
 export function parseBroadcastItems(payload) {
-  const cfg = getWhatsAppConfig();
   const items = [];
 
   if (Array.isArray(payload?.items)) {
@@ -197,7 +201,7 @@ export function parseBroadcastItems(payload) {
 }
 
 export async function broadcastTemplate(orgId, payload) {
-  const cfg = getWhatsAppConfig();
+  const cfg = await getOrgWhatsAppRuntime(orgId);
   const templateName =
     String(payload?.templateName ?? '').trim() ||
     (payload?.category === 'MARKETING' ? cfg.templates.marketing : cfg.templates.utility);
@@ -294,7 +298,7 @@ export async function broadcastTemplate(orgId, payload) {
 
 export async function sendTestMessage(orgId, { phone, templateName, category, bodyParams }) {
   const org = await getOrganizationRow(orgId);
-  const cfg = getWhatsAppConfig();
+  const cfg = await getOrgWhatsAppRuntime(orgId);
   const name = templateName || cfg.templates.utility;
   const params = bodyParams?.length
     ? bodyParams
@@ -324,68 +328,74 @@ function formatIstAppointment(iso) {
   }
 }
 
-export async function sendAppointmentReminders(orgId, { dayOffset = 1 } = {}) {
-  const cfg = getWhatsAppConfig();
-  const org = await getOrganizationRow(orgId);
-  const salonName = org?.name ?? 'Salon';
-  const templateName = cfg.templates.appointmentReminder;
+export async function sendAppointmentReminders(orgId, { kind = 'day', dayOffset = 1 } = {}) {
+  const cfg = await getOrgWhatsAppRuntime(orgId);
+  const { sendAppointmentReminderWhatsApp } = await import('./whatsappAppointmentMessages.js');
 
-  const appointments = await crmModel.listAppointmentsForReminders(orgId, { dayOffset });
-  const results = { sent: 0, failed: 0, skipped: 0, total: appointments.length, dryRun: cfg.dryRun };
+  let appointments = [];
+  if (kind === 'hour') {
+    const now = Date.now();
+    const from = new Date(now + 50 * 60 * 1000).toISOString();
+    const to = new Date(now + 70 * 60 * 1000).toISOString();
+    appointments = await crmModel.listAppointmentsForNotify(orgId, {
+      from,
+      to,
+      onlyIfNotSent: 'reminder_1h',
+    });
+  } else {
+    appointments = await crmModel.listAppointmentsForReminders(orgId, { dayOffset });
+  }
+
+  const results = {
+    kind,
+    sent: 0,
+    failed: 0,
+    skipped: 0,
+    total: appointments.length,
+    dryRun: cfg.dryRun,
+  };
 
   for (const appt of appointments) {
-    const phone = appt.customer_phone;
-    if (!phone) {
-      results.skipped += 1;
-      continue;
-    }
-    const customerName = appt.customer_name || 'Guest';
-    const when = formatIstAppointment(appt.starts_at);
-    try {
-      await sendOneTemplate(orgId, {
-        to: phone,
-        name: customerName,
-        templateName,
-        category: 'UTILITY',
-        bodyParams: [customerName, appt.service_name, when, salonName],
-        appointmentId: appt.id,
-      });
-      results.sent += 1;
-    } catch {
-      results.failed += 1;
-    }
+    const out = await sendAppointmentReminderWhatsApp(orgId, appt, { kind: kind === 'hour' ? 'hour' : 'day' });
+    if (out.skipped) results.skipped += 1;
+    else if (out.sent) results.sent += 1;
+    else results.failed += 1;
   }
 
   return results;
 }
 
-/** Salon self-serve Meta IDs (LonSa routes webhooks; token stays in server env). */
+/** Salon self-serve Meta (multi-tenant — token stored per org, never returned). */
 export async function getOrgWhatsAppIntegration(orgId) {
   const org = await getOrganizationRow(orgId);
   const wa = org?.settings?.whatsapp && typeof org.settings.whatsapp === 'object' ? org.settings.whatsapp : {};
-  const cfg = getWhatsAppConfig();
+  const platform = getWhatsAppConfig();
+  const runtime = await getOrgWhatsAppRuntime(orgId);
+  const salonReady = await isOrgWhatsAppConfigured(orgId);
+
   return {
     org: {
       phoneNumberId: String(wa.phoneNumberId ?? ''),
       wabaId: String(wa.wabaId ?? ''),
-      verifyToken: String(wa.verifyToken ?? ''),
-      endpointUrl: String(wa.endpointUrl ?? ''),
     },
     orgSlug: org?.slug ?? '',
     orgName: org?.name ?? '',
     server: {
-      configured: isWhatsAppConfigured(),
-      dryRun: cfg.dryRun,
-      globalPhoneNumberIdSet: Boolean(cfg.phoneNumberId),
-      globalVerifyTokenSet: Boolean(cfg.verifyToken),
+      salonReady,
+      configured: salonReady,
+      dryRun: runtime.dryRun,
+      accessTokenSaved: runtime.orgCredentials.accessTokenSaved,
+      globalVerifyTokenSet: Boolean(platform.verifyToken),
+      webhookVerifyToken: platform.verifyToken || '',
     },
     webhookPath: '/api/v1/public/whatsapp/webhook',
+    webhookCallbackUrl: resolvePublicWebhookCallbackUrl(process.env),
     docs: 'docs/WHATSAPP_SETUP.md',
   };
 }
 
 export async function saveOrgWhatsAppIntegration(orgId, body) {
-  const allowed = ['phoneNumberId', 'wabaId', 'verifyToken', 'endpointUrl'];
+  const allowed = ['phoneNumberId', 'wabaId', 'cloudToken'];
   const patch = {};
   for (const key of allowed) {
     if (body?.[key] !== undefined) {

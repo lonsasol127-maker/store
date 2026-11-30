@@ -104,9 +104,10 @@ Create templates in **Meta Business Suite → WhatsApp Manager → Message templ
 
 | CRM use | Suggested template name (env override) | Category   | Example body variables |
 |--------|------------------------------------------|------------|-------------------------|
-| Appointment reminders | `appointment_reminder` | **Utility** | `{{1}}` name, `{{2}}` service, `{{3}}` date/time, `{{4}}` salon |
+| Booking confirmed (auto on book) | `appointment_confirmed` | **Utility** | `{{1}}` name, `{{2}}` service, `{{3}}` date/time, `{{4}}` salon, `{{5}}` Smart Link (`https://www.lonsa.in/s/your-salon`) |
+| Appointment reminders (~1h or day-before) | `appointment_reminder` | **Utility** | Same five variables as confirmed |
 | General / booking info | `salon_utility` | **Utility** | `{{1}}` name, `{{2}}` salon, `{{3}}` message |
-| Offers / win-back | `salon_marketing` | **Marketing** | `{{1}}` name, `{{2}}` offer text |
+| Offers / win-back | `salon_marketing` (+ optional `salon_marketing_winback`, `salon_marketing_festive`) | **Marketing** | **IMAGE header** 800×418 + body: `{{1}}` name, `{{2}}` offer (mention Smart Link login & book) |
 
 Template names and variable counts must **match** what you configure in `.env` and what the CRM sends.
 
@@ -135,6 +136,7 @@ WHATSAPP_API_VERSION=v21.0
 WHATSAPP_DEFAULT_LANGUAGE=en
 
 # Template names (must match Meta exactly)
+WHATSAPP_TEMPLATE_APPOINTMENT_CONFIRMED=appointment_confirmed
 WHATSAPP_TEMPLATE_APPOINTMENT_REMINDER=appointment_reminder
 WHATSAPP_TEMPLATE_UTILITY=salon_utility
 WHATSAPP_TEMPLATE_MARKETING=salon_marketing

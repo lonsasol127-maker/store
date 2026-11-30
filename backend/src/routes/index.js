@@ -9,6 +9,7 @@ import { mountPlatformAdminRoutes } from './platformAdminApp.js';
 import requestsApp from './requestsApp.js';
 import staffApp from './staffApp.js';
 import tenantApp from './tenantApp.js';
+import whatsappApp from './whatsappApp.js';
 
 export const apiRouter = Router();
 
@@ -22,3 +23,4 @@ apiRouter.use(dashboardApp);
 apiRouter.use(staffApp);
 apiRouter.use(requestsApp);
 apiRouter.use(modulesApp);
+apiRouter.use(whatsappApp);

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 418" role="img" aria-label="Festive placeholder">
+  <rect width="800" height="418" fill="#2e1065"/>
+  <circle cx="200" cy="100" r="3" fill="#fcd34d"/><circle cx="280" cy="60" r="2" fill="#fef3c7"/>
+  <circle cx="600" cy="80" r="3" fill="#fcd34d"/><circle cx="520" cy="140" r="2" fill="#fef3c7"/>
+  <circle cx="400" cy="50" r="2" fill="#fff"/>
+  <ellipse cx="400" cy="320" rx="220" ry="40" fill="#7c3aed" opacity="0.4"/>
+  <text x="48" y="200" font-family="system-ui,sans-serif" font-size="48" font-weight="700" fill="#fde68a">Festive glow-up</text>
+  <text x="52" y="252" font-family="system-ui,sans-serif" font-size="24" fill="#e9d5ff">Book packages on Smart Link</text>
+</svg>
