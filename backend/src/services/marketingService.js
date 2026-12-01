@@ -23,7 +23,11 @@ export async function getMarketing(orgId) {
       whatsappCampaigns: whatsappRows.length,
       whatsappReady,
     },
-    templates: cfg.templates,
+    templates: {
+      appointmentConfirmed: cfg.templates.appointmentConfirmed,
+      appointmentReminder: cfg.templates.appointmentReminder,
+      marketing: cfg.templates.marketing,
+    },
     reviews: [],
   };
 }

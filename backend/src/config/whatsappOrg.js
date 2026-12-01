@@ -27,6 +27,17 @@ export async function getOrgWhatsAppRuntime(orgId) {
   const missingCreds = !token || !phoneNumberId;
   const dryRun = platformDryRun || missingCreds;
 
+  const orgTemplates =
+    wa.templates && typeof wa.templates === 'object' ? wa.templates : {};
+  const templates = {
+    appointmentConfirmed:
+      String(orgTemplates.appointmentConfirmed ?? '').trim() || platform.templates.appointmentConfirmed,
+    appointmentReminder:
+      String(orgTemplates.appointmentReminder ?? '').trim() || platform.templates.appointmentReminder,
+    marketing: String(orgTemplates.marketing ?? '').trim() || platform.templates.marketing,
+    utility: String(orgTemplates.utility ?? '').trim() || platform.templates.utility,
+  };
+
   return {
     token,
     phoneNumberId,
@@ -35,7 +46,7 @@ export async function getOrgWhatsAppRuntime(orgId) {
     defaultLanguage: platform.defaultLanguage,
     verifyToken: platform.verifyToken,
     dryRun,
-    templates: platform.templates,
+    templates,
     orgCredentials: {
       accessTokenSaved: Boolean(orgToken),
       phoneNumberIdSaved: Boolean(orgPhone),

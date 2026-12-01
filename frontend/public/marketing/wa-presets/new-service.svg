@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 418" role="img" aria-label="New service placeholder">
-  <rect width="800" height="418" fill="#f1f5f9"/>
-  <rect x="0" y="280" width="800" height="138" fill="#0f172a" opacity="0.92"/>
-  <text x="48" y="120" font-family="system-ui,sans-serif" font-size="22" font-weight="700" letter-spacing="4" fill="#64748b">NEW SERVICE</text>
-  <text x="48" y="200" font-family="system-ui,sans-serif" font-size="56" font-weight="800" fill="#0f172a">Keratin ritual</text>
-  <text x="52" y="340" font-family="system-ui,sans-serif" font-size="26" fill="#e2e8f0">Intro price · Smart Link → Services</text>
-</svg>

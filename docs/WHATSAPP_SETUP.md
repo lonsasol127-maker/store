@@ -98,18 +98,17 @@ Then use **Marketing → WhatsApp → Send test** in LonSa with the same number.
 
 ### 3. Message templates (required)
 
-WhatsApp only allows outbound messages via **pre-approved templates** (except the 24-hour customer-care window).
+WhatsApp only allows outbound messages outside the 24-hour customer-care window via **approved templates**.
 
-Create templates in **Meta Business Suite → WhatsApp Manager → Message templates**:
+You can create, inspect, and delete templates directly from **Marketing → WhatsApp Templates** (or in Meta Business Suite → WhatsApp Manager):
 
-| CRM use | Suggested template name (env override) | Category   | Example body variables |
-|--------|------------------------------------------|------------|-------------------------|
+| CRM use | Default template name | Category | Body variables |
+|--------|------------------------|----------|----------------|
 | Booking confirmed (auto on book) | `appointment_confirmed` | **Utility** | `{{1}}` name, `{{2}}` service, `{{3}}` date/time, `{{4}}` salon, `{{5}}` Smart Link (`https://www.lonsa.in/s/your-salon`) |
 | Appointment reminders (~1h or day-before) | `appointment_reminder` | **Utility** | Same five variables as confirmed |
-| General / booking info | `salon_utility` | **Utility** | `{{1}}` name, `{{2}}` salon, `{{3}}` message |
-| Offers / win-back | `salon_marketing` (+ optional `salon_marketing_winback`, `salon_marketing_festive`) | **Marketing** | **IMAGE header** 800×418 + body: `{{1}}` name, `{{2}}` offer (mention Smart Link login & book) |
+| Marketing / invite to book | `salon_marketing` | **Marketing** | `{{1}}` name, `{{2}}` offer & booking message (with Smart Link) |
 
-Template names and variable counts must **match** what you configure in `.env` and what the CRM sends.
+Template names and variable counts must **match** what is approved on your WABA.
 
 **Marketing** templates require customer **opt-in** (e.g. they booked with you, ticked “receive offers”, or messaged you first). Keep records for compliance.
 

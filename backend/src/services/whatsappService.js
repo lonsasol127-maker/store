@@ -1,7 +1,9 @@
 import { resolvePublicWebhookCallbackUrl } from '@lon-crm/shared';
 import { getWhatsAppConfig } from '../config/whatsapp.js';
 import { getOrgWhatsAppRuntime, isOrgWhatsAppConfigured } from '../config/whatsappOrg.js';
+import { buildCoreSalonTemplates, extractTemplateVarIndices } from '../config/whatsappTemplates.js';
 import { toWhatsAppE164 } from '../lib/phoneE164.js';
+import { buildSalonGuestUrl } from '../lib/salonGuestUrl.js';
 import * as whatsappCloudClient from '../lib/whatsappCloudClient.js';
 import * as whatsappMessageModel from '../models/whatsappMessageModel.js';
 import * as crmModel from '../models/crmModel.js';
@@ -82,14 +84,150 @@ export async function getOrgWhatsAppDashboard(orgId) {
   };
 }
 
+async function orgContextStrings(orgId) {
+  const org = await getOrganizationRow(orgId);
+  const salonName = org?.name ?? 'Your Salon';
+  const guestUrl = buildSalonGuestUrl(org?.slug ?? '');
+  return { salonName, guestUrl, org };
+}
+
 export async function listTemplates(orgId) {
   const cfg = await getOrgWhatsAppRuntime(orgId);
-  return whatsappCloudClient.listMessageTemplates(cfg);
+  const { salonName, guestUrl } = await orgContextStrings(orgId);
+  const res = await whatsappCloudClient.listMessageTemplates(cfg);
+  return {
+    templates: res.templates ?? [],
+    assigned: cfg.templates,
+    dryRun: res.dryRun ?? cfg.dryRun,
+    wabaConfigured: Boolean(cfg.businessAccountId),
+    hint: res.hint,
+    coreDefinitions: buildCoreSalonTemplates({ salonName, guestUrl }),
+  };
+}
+
+export async function createTemplate(orgId, payload) {
+  const cfg = await getOrgWhatsAppRuntime(orgId);
+  const { salonName, guestUrl } = await orgContextStrings(orgId);
+
+  if (payload?.preset === 'salon_bundle') {
+    const core = buildCoreSalonTemplates({ salonName, guestUrl });
+    const existingRes = await whatsappCloudClient.listMessageTemplates(cfg).catch(() => ({ templates: [] }));
+    const existingNames = new Set((existingRes.templates ?? []).map((t) => String(t.name ?? '').toLowerCase()));
+    const onlyNames = Array.isArray(payload?.names)
+      ? new Set(payload.names.map((n) => String(n).toLowerCase()))
+      : null;
+
+    const created = [];
+    const skipped = [];
+    const errors = [];
+
+    for (const tpl of core) {
+      if (onlyNames && !onlyNames.has(tpl.name)) continue;
+      if (!cfg.dryRun && existingNames.has(tpl.name)) {
+        skipped.push(tpl.name);
+        continue;
+      }
+      try {
+        const res = await whatsappCloudClient.createMessageTemplate(cfg, {
+          name: tpl.name,
+          category: tpl.category,
+          language: payload?.language || cfg.defaultLanguage || 'en',
+          body: tpl.body,
+          bodyExamples: tpl.bodyExamples,
+        });
+        created.push(res);
+      } catch (e) {
+        errors.push({ name: tpl.name, message: e.message ?? 'Create failed' });
+      }
+    }
+
+    return {
+      ok: errors.length === 0,
+      dryRun: cfg.dryRun,
+      created,
+      skipped,
+      errors,
+    };
+  }
+
+  return whatsappCloudClient.createMessageTemplate(cfg, payload);
+}
+
+export async function deleteTemplate(orgId, { name, hsmId } = {}) {
+  const cfg = await getOrgWhatsAppRuntime(orgId);
+  return whatsappCloudClient.deleteMessageTemplate(cfg, { name, hsmId });
+}
+
+export async function saveTemplateAssignments(orgId, body) {
+  const patch = {};
+  for (const key of ['appointmentConfirmed', 'appointmentReminder', 'marketing']) {
+    if (body?.[key] !== undefined) {
+      patch[key] = String(body[key] ?? '').trim();
+    }
+  }
+  await crmModel.mergeOrgWhatsappSettings(orgId, { templates: patch });
+  const cfg = await getOrgWhatsAppRuntime(orgId);
+  return { templates: cfg.templates };
+}
+
+function inspectTemplateComponents(tpl) {
+  const comps = Array.isArray(tpl?.components) ? tpl.components : [];
+  const header = comps.find((c) => String(c.type ?? '').toUpperCase() === 'HEADER');
+  const body = comps.find((c) => String(c.type ?? '').toUpperCase() === 'BODY');
+  const headerFormat = header ? String(header.format ?? 'TEXT').toUpperCase() : 'NONE';
+  const varIndices = extractTemplateVarIndices(body?.text ?? '');
+  return {
+    bodyParamCount: varIndices.length,
+    headerFormat,
+    language: tpl?.language || null,
+  };
+}
+
+async function resolveTemplateShape(cfg, templateName, category) {
+  const fallback = buildCoreSalonTemplates().find((t) => t.name === templateName);
+  if (!cfg.dryRun && cfg.businessAccountId && cfg.token) {
+    try {
+      const res = await whatsappCloudClient.listMessageTemplates(cfg);
+      const match = (res.templates ?? []).find(
+        (t) => String(t.name ?? '') === String(templateName) && t.status === 'APPROVED',
+      ) ?? (res.templates ?? []).find((t) => String(t.name ?? '') === String(templateName));
+      if (match) return inspectTemplateComponents(match);
+    } catch {
+      /* fallback below */
+    }
+  }
+  if (fallback) {
+    return {
+      bodyParamCount: extractTemplateVarIndices(fallback.body).length,
+      headerFormat: 'NONE',
+      language: null,
+    };
+  }
+  return {
+    bodyParamCount: category === 'MARKETING' ? 2 : 5,
+    headerFormat: 'NONE',
+    language: null,
+  };
+}
+
+function fitBodyParams({ bodyParamCount, customerName, offerText, salonName, guestUrl }) {
+  const name = String(customerName ?? '').trim() || 'Guest';
+  const offer = String(offerText ?? '').trim() || `Book your next visit at ${salonName}: ${guestUrl}`;
+  if (bodyParamCount <= 0) return [];
+  if (bodyParamCount === 1) return [offerText ? offer : name];
+  if (bodyParamCount === 2) return [name, offer];
+  if (bodyParamCount === 3) return [name, salonName, offer];
+  const sampleWhen = formatIstAppointment(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString());
+  const base = [name, 'Salon Appointment', sampleWhen, salonName, guestUrl];
+  if (bodyParamCount <= base.length) return base.slice(0, bodyParamCount);
+  const padded = [...base];
+  while (padded.length < bodyParamCount) padded.push(offer);
+  return padded;
 }
 
 /**
  * @param {string} orgId
- * @param {{ to: string, name?: string, templateName: string, category: string, language?: string, bodyParams?: string[], headerParams?: string[], appointmentId?: string, campaignId?: string }} opts
+ * @param {{ to: string, name?: string, templateName: string, category: string, language?: string, bodyParams?: string[], headerParams?: string[], headerImageUrl?: string, appointmentId?: string, campaignId?: string }} opts
  */
 export async function sendOneTemplate(orgId, opts) {
   const e164 = toWhatsAppE164(opts.to);
@@ -112,7 +250,11 @@ export async function sendOneTemplate(orgId, opts) {
     templateName: opts.templateName,
     category,
     status: 'QUEUED',
-    payload: { bodyParams: opts.bodyParams, headerParams: opts.headerParams },
+    payload: {
+      bodyParams: opts.bodyParams,
+      headerParams: opts.headerParams,
+      headerImageUrl: opts.headerImageUrl,
+    },
   });
 
   try {
@@ -121,6 +263,7 @@ export async function sendOneTemplate(orgId, opts) {
       language,
       bodyParams: opts.bodyParams,
       headerParams: opts.headerParams,
+      headerImageUrl: opts.headerImageUrl,
     });
 
     const { getSupabaseAdmin } = await import('../lib/supabase.js');
@@ -160,12 +303,8 @@ export function parseBroadcastItems(payload) {
       items.push({
         phone: e164,
         name: String(row.name ?? row.fullName ?? '').trim(),
-        bodyParams: Array.isArray(row.bodyParams)
-          ? row.bodyParams.map((p) => String(p))
-          : [
-              String(row.name ?? 'Guest').trim() || 'Guest',
-              String(row.param2 ?? row.offer ?? '').trim(),
-            ].filter(Boolean),
+        offer: String(row.param2 ?? row.offer ?? '').trim(),
+        bodyParams: Array.isArray(row.bodyParams) ? row.bodyParams.map((p) => String(p)) : null,
       });
     }
     return items;
@@ -193,8 +332,7 @@ export function parseBroadcastItems(payload) {
     if (!e164) continue;
     const name = nameIdx >= 0 ? String(row[nameIdx] ?? '').trim() : '';
     const offer = offerIdx >= 0 ? String(row[offerIdx] ?? '').trim() : '';
-    const bodyParams = offer ? [name || 'Guest', offer] : name ? [name] : ['Guest'];
-    items.push({ phone: e164, name, bodyParams });
+    items.push({ phone: e164, name, offer, bodyParams: null });
   }
 
   return items;
@@ -202,12 +340,22 @@ export function parseBroadcastItems(payload) {
 
 export async function broadcastTemplate(orgId, payload) {
   const cfg = await getOrgWhatsAppRuntime(orgId);
+  const category = payload?.category === 'MARKETING' ? 'MARKETING' : 'UTILITY';
   const templateName =
     String(payload?.templateName ?? '').trim() ||
-    (payload?.category === 'MARKETING' ? cfg.templates.marketing : cfg.templates.utility);
-  const category = payload?.category === 'MARKETING' ? 'MARKETING' : 'UTILITY';
+    (category === 'MARKETING' ? cfg.templates.marketing : cfg.templates.appointmentReminder);
   const audience = String(payload?.audience ?? 'custom').trim();
-  const language = payload?.language || cfg.defaultLanguage;
+  const headerImageUrl = String(payload?.headerImageUrl ?? '').trim() || undefined;
+
+  const { salonName, guestUrl } = await orgContextStrings(orgId);
+  const shape = await resolveTemplateShape(cfg, templateName, category);
+  const language = payload?.language || shape.language || cfg.defaultLanguage;
+
+  if (shape.headerFormat === 'IMAGE' && !headerImageUrl) {
+    const err = new Error(`Template "${templateName}" has an IMAGE header in Meta. Paste a banner image URL to send.`);
+    err.status = 400;
+    throw err;
+  }
 
   let items = parseBroadcastItems(payload);
 
@@ -219,7 +367,8 @@ export async function broadcastTemplate(orgId, payload) {
       items.push({
         phone: e164,
         name: c.full_name,
-        bodyParams: [c.full_name || 'Guest', String(payload?.offerText ?? 'Visit us soon!')],
+        offer: String(payload?.offerText ?? '').trim(),
+        bodyParams: null,
       });
     }
   }
@@ -232,7 +381,8 @@ export async function broadcastTemplate(orgId, payload) {
       items.push({
         phone: e164,
         name: c.full_name,
-        bodyParams: [c.full_name || 'Guest', String(payload?.offerText ?? 'We miss you — book this week!')],
+        offer: String(payload?.offerText ?? '').trim() || `We miss you at ${salonName}! Book your slot: ${guestUrl}`,
+        bodyParams: null,
       });
     }
   }
@@ -251,9 +401,6 @@ export async function broadcastTemplate(orgId, payload) {
     throw err;
   }
 
-  const org = await getOrganizationRow(orgId);
-  const salonName = org?.name ?? 'Salon';
-
   const campaign = await crmModel.insertCampaign({
     org_id: orgId,
     channel: 'WhatsApp',
@@ -268,7 +415,15 @@ export async function broadcastTemplate(orgId, payload) {
   const results = { sent: 0, failed: 0, dryRun: cfg.dryRun, errors: [] };
 
   for (const it of items) {
-    const bodyParams = it.bodyParams?.length ? it.bodyParams : [it.name || 'Guest', salonName];
+    const bodyParams = it.bodyParams?.length
+      ? it.bodyParams
+      : fitBodyParams({
+          bodyParamCount: shape.bodyParamCount,
+          customerName: it.name,
+          offerText: it.offer || payload?.offerText,
+          salonName,
+          guestUrl,
+        });
     try {
       await sendOneTemplate(orgId, {
         to: it.phone,
@@ -277,6 +432,7 @@ export async function broadcastTemplate(orgId, payload) {
         category,
         language,
         bodyParams,
+        headerImageUrl,
         campaignId: campaign.id,
       });
       results.sent += 1;
@@ -296,20 +452,43 @@ export async function broadcastTemplate(orgId, payload) {
   return { campaignId: campaign.id, ...results, total: items.length };
 }
 
-export async function sendTestMessage(orgId, { phone, templateName, category, bodyParams }) {
-  const org = await getOrganizationRow(orgId);
+export async function sendTestMessage(
+  orgId,
+  { phone, templateName, category, language, bodyParams, headerImageUrl, offerText } = {},
+) {
   const cfg = await getOrgWhatsAppRuntime(orgId);
-  const name = templateName || cfg.templates.utility;
+  const resolvedCategory = category === 'MARKETING' ? 'MARKETING' : 'UTILITY';
+  const name =
+    String(templateName ?? '').trim() ||
+    (resolvedCategory === 'MARKETING' ? cfg.templates.marketing : cfg.templates.appointmentConfirmed);
+
+  const { salonName, guestUrl } = await orgContextStrings(orgId);
+  const shape = await resolveTemplateShape(cfg, name, resolvedCategory);
+
+  if (shape.headerFormat === 'IMAGE' && !String(headerImageUrl ?? '').trim()) {
+    const err = new Error(`Template "${name}" has an IMAGE header in Meta. Paste a banner image URL to send a test.`);
+    err.status = 400;
+    throw err;
+  }
+
   const params = bodyParams?.length
     ? bodyParams
-    : ['Test Guest', org?.name ?? 'Your Salon', 'This is a test from LonSa CRM.'];
+    : fitBodyParams({
+        bodyParamCount: shape.bodyParamCount,
+        customerName: 'Test Guest',
+        offerText,
+        salonName,
+        guestUrl,
+      });
 
   return sendOneTemplate(orgId, {
     to: phone,
     name: 'Test',
     templateName: name,
-    category: category === 'MARKETING' ? 'MARKETING' : 'UTILITY',
+    category: resolvedCategory,
+    language: language || shape.language || cfg.defaultLanguage,
     bodyParams: params,
+    headerImageUrl: String(headerImageUrl ?? '').trim() || undefined,
   });
 }
 
@@ -380,6 +559,7 @@ export async function getOrgWhatsAppIntegration(orgId) {
     },
     orgSlug: org?.slug ?? '',
     orgName: org?.name ?? '',
+    templates: runtime.templates,
     server: {
       salonReady,
       configured: salonReady,

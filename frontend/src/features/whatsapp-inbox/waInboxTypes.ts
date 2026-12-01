@@ -32,21 +32,16 @@ export const WA_QUICK_TEMPLATES: WaQuickTemplate[] = [
   {
     id: 'booking_confirm',
     label: 'Booking Confirm',
-    text: 'Hi {name}! Your appointment at {salon} is confirmed. Reply if you need to reschedule.',
+    text: 'Hi {name}, your appointment at {salon} is confirmed! Reply here if you need to reschedule.',
   },
   {
     id: 'slot_reminder',
-    label: 'Slot Reminder',
-    text: 'Reminder from {salon}: Your stylist is ready for you today. See you soon!',
+    label: 'Appointment Reminder',
+    text: 'Hi {name}, friendly reminder for your upcoming appointment at {salon}. See you soon!',
   },
   {
-    id: 'winback_20',
-    label: '20% Win-Back',
-    text: 'Hi {name}! Enjoy 20% OFF facial & hair spa this week at {salon}. Book on our Smart Link.',
-  },
-  {
-    id: 'upi_deposit',
-    label: 'UPI Deposit',
-    text: 'Hi {name}, to lock your bridal/colour slot at {salon}, please complete the ₹200 refundable deposit.',
+    id: 'book_promo',
+    label: 'Book Visit (Marketing)',
+    text: 'Hi {name}! Ready for your next session at {salon}? Tap our Smart Link to pick your service and book your slot.',
   },
 ];

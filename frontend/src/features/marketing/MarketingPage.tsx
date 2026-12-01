@@ -26,7 +26,12 @@ type MarketingPayload = {
     whatsappCampaigns: number;
     whatsappReady: boolean;
   };
-  templates: { appointmentReminder: string; marketing: string; utility: string };
+  templates: {
+    appointmentConfirmed?: string;
+    appointmentReminder: string;
+    marketing: string;
+    utility?: string;
+  };
   reviews: { name: string; stars: number; text: string; source: string; when: string }[];
 };
 
@@ -35,7 +40,11 @@ const EMPTY_WA: MarketingWaStatus = {
   dryRun: true,
   phoneNumberId: null,
   defaultLanguage: 'en',
-  templates: { appointmentReminder: 'appointment_reminder', marketing: 'salon_marketing', utility: 'salon_utility' },
+  templates: {
+    appointmentConfirmed: 'appointment_confirmed',
+    appointmentReminder: 'appointment_reminder',
+    marketing: 'salon_marketing',
+  },
   recentMessages: [],
 };
 
@@ -118,14 +127,14 @@ function MarketingStatsRow({
         icon={<MessageCircle size={18} className="text-violet-600" />}
         label="Marketing template"
         value={templates.marketing}
-        hint="Meta-approved name"
+        hint="Promo & book slot"
         mono
       />
       <StatTile
         icon={<MessageCircle size={18} className="text-muted" />}
-        label="Utility template"
-        value={templates.utility}
-        hint="Reminders & booking"
+        label="Booking & reminder"
+        value={templates.appointmentConfirmed || 'appointment_confirmed'}
+        hint={templates.appointmentReminder || 'appointment_reminder'}
         mono
       />
     </div>

@@ -40,6 +40,51 @@ whatsappApp.get(
 );
 
 whatsappApp.get(
+  `${API_PREFIX}/whatsapp/templates`,
+  asyncHandler(async (req, res) => {
+    try {
+      res.json(await whatsappService.listTemplates(req.context.orgId));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not load templates' } });
+    }
+  }),
+);
+
+whatsappApp.post(
+  `${API_PREFIX}/whatsapp/templates`,
+  requirePermission('marketing:write'),
+  asyncHandler(async (req, res) => {
+    try {
+      res.status(201).json(await whatsappService.createTemplate(req.context.orgId, req.body ?? {}));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not create template' } });
+    }
+  }),
+);
+
+whatsappApp.delete(
+  `${API_PREFIX}/whatsapp/templates`,
+  requirePermission('marketing:write'),
+  asyncHandler(async (req, res) => {
+    try {
+      const name = String(req.query.name ?? req.body?.name ?? '').trim();
+      const hsmId = String(req.query.hsmId ?? req.body?.hsmId ?? '').trim() || undefined;
+      res.json(await whatsappService.deleteTemplate(req.context.orgId, { name, hsmId }));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not delete template' } });
+    }
+  }),
+);
+
+whatsappApp.patch(
+  `${API_PREFIX}/whatsapp/templates/assignments`,
+  requirePermission('marketing:write'),
+  asyncHandler(async (req, res) => {
+    res.json(await whatsappService.saveTemplateAssignments(req.context.orgId, req.body ?? {}));
+  }),
+);
+
+whatsappApp.get(
   `${API_PREFIX}/whatsapp/inbox`,
   asyncHandler(async (req, res) => {
     res.json(await whatsappInboxService.getInboxSnapshot(req.context.orgId));

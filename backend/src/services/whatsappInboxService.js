@@ -1,3 +1,4 @@
+import { getWhatsAppConfig } from '../config/whatsapp.js';
 import { getOrgWhatsAppRuntime, isOrgWhatsAppConfigured } from '../config/whatsappOrg.js';
 import { toWhatsAppE164 } from '../lib/phoneE164.js';
 import * as whatsappCloudClient from '../lib/whatsappCloudClient.js';
@@ -116,19 +117,49 @@ export async function recordInboundMessage(orgId, { from, name, text, messageId 
   });
 }
 
+function inboundBodyFromMetaMessage(m) {
+  if (m.text?.body) return String(m.text.body).trim();
+  if (m.button?.text) return String(m.button.text).trim();
+  if (m.interactive?.button_reply?.title) return String(m.interactive.button_reply.title).trim();
+  if (m.interactive?.list_reply?.title) return String(m.interactive.list_reply.title).trim();
+  if (m.type && m.type !== 'text') return `[${m.type}]`;
+  return '';
+}
+
+function contactNameForWaId(value, waFrom) {
+  const contacts = value?.contacts;
+  if (!Array.isArray(contacts)) return undefined;
+  const hit = contacts.find((c) => String(c.wa_id ?? '') === String(waFrom ?? ''));
+  return hit?.profile?.name;
+}
+
 async function resolveOrgIdFromWebhook(value) {
   const phoneNumberId = value?.metadata?.phone_number_id;
   if (!phoneNumberId) return null;
 
+  const pid = String(phoneNumberId);
   const { getSupabaseAdmin } = await import('../lib/supabase.js');
   const { data: orgs } = await getSupabaseAdmin().from('organization').select('id, settings').limit(500);
   if (!orgs?.length) return null;
 
   const match = orgs.find((o) => {
-    const pid = o.settings?.whatsapp?.phoneNumberId;
-    return pid && String(pid) === String(phoneNumberId);
+    const saved = o.settings?.whatsapp?.phoneNumberId;
+    return saved && String(saved) === pid;
   });
-  return match?.id ?? null;
+  if (match) return match.id;
+
+  const platform = getWhatsAppConfig();
+  if (platform.phoneNumberId && String(platform.phoneNumberId) === pid) {
+    const withWa = orgs.filter(
+      (o) =>
+        o.settings?.whatsapp &&
+        (o.settings.whatsapp.phoneNumberId || o.settings.whatsapp.cloudToken),
+    );
+    if (withWa.length === 1) return withWa[0].id;
+    if (orgs.length === 1) return orgs[0].id;
+  }
+
+  return null;
 }
 
 /** Map Meta webhook inbound to org via phone_number_id (settings.whatsapp) or single-org fallback. */
@@ -138,16 +169,28 @@ export async function handleInboundWebhook(body) {
   if (!Array.isArray(messages) || !messages.length) return { stored: 0 };
 
   const orgId = await resolveOrgIdFromWebhook(value);
-  if (!orgId) return { stored: 0 };
+  if (!orgId) {
+    console.warn(
+      '[whatsapp-webhook] inbound ignored — no salon matched phone_number_id',
+      value?.metadata?.phone_number_id,
+    );
+    return { stored: 0, reason: 'org_not_found' };
+  }
+
+  const ready = await whatsappInboxModel.inboxTableReady();
+  if (!ready) {
+    console.warn('[whatsapp-webhook] inbox tables missing — run supabase migration 023_whatsapp_inbox.sql');
+    return { stored: 0, reason: 'migration_required' };
+  }
 
   let stored = 0;
   for (const m of messages) {
     const from = m.from;
-    const text = m.text?.body ?? m.button?.text ?? '';
+    const text = inboundBodyFromMetaMessage(m);
     if (!text) continue;
     await recordInboundMessage(orgId, {
       from,
-      name: value?.contacts?.[0]?.profile?.name,
+      name: contactNameForWaId(value, from),
       text,
       messageId: m.id,
     });

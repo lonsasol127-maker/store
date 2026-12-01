@@ -99,6 +99,18 @@ export async function mergeOrgWhatsappSettings(orgId, patch) {
 
   for (const [key, value] of Object.entries(patch ?? {})) {
     if (value === undefined) continue;
+    if (key === 'templates' && value && typeof value === 'object') {
+      const prevTemplates =
+        wa.templates && typeof wa.templates === 'object' ? { ...wa.templates } : {};
+      for (const [tKey, tVal] of Object.entries(value)) {
+        if (tVal === undefined) continue;
+        const tTrimmed = String(tVal ?? '').trim();
+        if (!tTrimmed) delete prevTemplates[tKey];
+        else prevTemplates[tKey] = tTrimmed;
+      }
+      wa.templates = prevTemplates;
+      continue;
+    }
     const trimmed = String(value ?? '').trim();
     if (key === 'cloudToken') {
       if (trimmed) wa.cloudToken = trimmed;
@@ -312,6 +324,51 @@ export async function listCampaigns(orgId) {
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data ?? [];
+}
+
+function isMissingCampaignColumnError(error) {
+  const msg = String(error?.message ?? '');
+  return error?.code === '42703' || /template_name|message_category|meta/i.test(msg);
+}
+
+export async function insertCampaign(row) {
+  const { data, error } = await sb().from('campaign').insert(row).select('*').single();
+  if (error && isMissingCampaignColumnError(error)) {
+    const baseRow = {
+      org_id: row.org_id,
+      channel: row.channel,
+      audience: row.audience,
+      status: row.status,
+      reach: row.reach ?? 0,
+      sent_label: row.sent_label ?? null,
+    };
+    const fallback = await sb().from('campaign').insert(baseRow).select('*').single();
+    if (fallback.error) throw fallback.error;
+    return fallback.data;
+  }
+  if (error) throw error;
+  return data;
+}
+
+export async function updateCampaign(id, patch) {
+  const { data, error } = await sb()
+    .from('campaign')
+    .update(patch)
+    .eq('id', id)
+    .select('*')
+    .single();
+  if (error && isMissingCampaignColumnError(error)) {
+    const basePatch = {};
+    if (patch.status !== undefined) basePatch.status = patch.status;
+    if (patch.sent_label !== undefined) basePatch.sent_label = patch.sent_label;
+    if (patch.reach !== undefined) basePatch.reach = patch.reach;
+    if (patch.audience !== undefined) basePatch.audience = patch.audience;
+    const fallback = await sb().from('campaign').update(basePatch).eq('id', id).select('*').single();
+    if (fallback.error) throw fallback.error;
+    return fallback.data;
+  }
+  if (error) throw error;
+  return data;
 }
 
 /** Appointments that count toward same-day revenue on the dashboard. */
@@ -635,4 +692,17 @@ export async function countLapsedCustomers(orgId, days = 60) {
     .lt('last_visit_at', cutoff);
   if (error) throw error;
   return count ?? 0;
+}
+
+export async function listLapsedCustomers(orgId, days = 60) {
+  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await sb()
+    .from('customer')
+    .select('id, full_name, phone, last_visit_at, visit_count')
+    .eq('org_id', orgId)
+    .gte('visit_count', 3)
+    .lt('last_visit_at', cutoff)
+    .order('last_visit_at', { ascending: true });
+  if (error) throw error;
+  return data ?? [];
 }
