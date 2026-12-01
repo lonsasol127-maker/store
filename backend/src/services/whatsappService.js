@@ -582,12 +582,21 @@ export async function sendAppointmentReminders(orgId, { kind = 'day', dayOffset 
 }
 
 /** Salon self-serve Meta (multi-tenant — token stored per org, never returned). */
-export async function getOrgWhatsAppIntegration(orgId) {
+export async function getOrgWhatsAppIntegration(orgId, { checkWebhook = true } = {}) {
   const org = await getOrganizationRow(orgId);
   const wa = org?.settings?.whatsapp && typeof org.settings.whatsapp === 'object' ? org.settings.whatsapp : {};
   const platform = getWhatsAppConfig();
   const runtime = await getOrgWhatsAppRuntime(orgId);
   const salonReady = await isOrgWhatsAppConfigured(orgId);
+
+  let webhookSubscription = null;
+  if (checkWebhook && salonReady && runtime.businessAccountId) {
+    webhookSubscription = await whatsappCloudClient.getWabaWebhookSubscriptions(runtime).catch((e) => ({
+      subscribed: false,
+      apps: [],
+      error: e.message ?? 'Check failed',
+    }));
+  }
 
   return {
     org: {
@@ -604,6 +613,8 @@ export async function getOrgWhatsAppIntegration(orgId) {
       accessTokenSaved: runtime.orgCredentials.accessTokenSaved,
       globalVerifyTokenSet: Boolean(platform.verifyToken),
       webhookVerifyToken: platform.verifyToken || '',
+      wabaWebhookSubscribed: Boolean(webhookSubscription?.subscribed),
+      wabaWebhookError: webhookSubscription?.error ?? null,
     },
     webhookPath: '/api/v1/public/whatsapp/webhook',
     webhookCallbackUrl: resolvePublicWebhookCallbackUrl(process.env),
@@ -620,7 +631,21 @@ export async function saveOrgWhatsAppIntegration(orgId, body) {
     }
   }
   await crmModel.mergeOrgWhatsappSettings(orgId, patch);
-  return getOrgWhatsAppIntegration(orgId);
+
+  const runtime = await getOrgWhatsAppRuntime(orgId);
+  let subscribeResult = null;
+  if (!runtime.dryRun && runtime.businessAccountId && runtime.token) {
+    subscribeResult = await whatsappCloudClient.subscribeWabaWebhook(runtime).catch((e) => ({
+      ok: false,
+      error: e.message ?? 'Subscription failed',
+    }));
+  }
+
+  const integration = await getOrgWhatsAppIntegration(orgId, { checkWebhook: true });
+  return {
+    ...integration,
+    subscribeResult,
+  };
 }
 
 export async function handleWebhookStatusUpdate(body) {

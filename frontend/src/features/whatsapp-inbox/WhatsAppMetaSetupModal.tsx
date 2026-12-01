@@ -15,7 +15,14 @@ type ServerIntegration = {
     accessTokenSaved?: boolean;
     globalVerifyTokenSet: boolean;
     webhookVerifyToken?: string;
+    wabaWebhookSubscribed?: boolean;
+    wabaWebhookError?: string | null;
   };
+  subscribeResult?: {
+    ok?: boolean;
+    skipped?: boolean;
+    error?: string;
+  } | null;
 };
 
 type Props = {
@@ -40,6 +47,8 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
   const [accessTokenSaved, setAccessTokenSaved] = useState(false);
   const [cloudToken, setCloudToken] = useState('');
   const [salonReady, setSalonReady] = useState(false);
+  const [wabaSubscribed, setWabaSubscribed] = useState(false);
+  const [wabaSubError, setWabaSubError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +66,8 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
       setWebhookVerify(json.server?.webhookVerifyToken?.trim() ?? '');
       setAccessTokenSaved(Boolean(json.server?.accessTokenSaved));
       setSalonReady(Boolean(json.server?.salonReady ?? json.server?.configured));
+      setWabaSubscribed(Boolean(json.server?.wabaWebhookSubscribed));
+      setWabaSubError(json.server?.wabaWebhookError ?? null);
       setLoaded(true);
     })();
     return () => {
@@ -75,13 +86,24 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+    const json = (await res.json().catch(() => ({}))) as ServerIntegration & {
+      error?: { message?: string };
+    };
     setBusy(false);
     if (!res.ok) {
-      const json = await res.json().catch(() => ({}));
       setError(json?.error?.message ?? 'Could not save. Check your permissions and try again.');
       return;
     }
+    setSalonReady(Boolean(json.server?.salonReady ?? json.server?.configured));
+    setWabaSubscribed(Boolean(json.server?.wabaWebhookSubscribed));
+    setWabaSubError(json.subscribeResult?.error ?? json.server?.wabaWebhookError ?? null);
     onSaved?.();
+    if (json.subscribeResult && json.subscribeResult.ok === false && !json.subscribeResult.skipped) {
+      setError(
+        `Saved IDs, but Meta WABA webhook subscribe failed: ${json.subscribeResult.error ?? 'check Meta Webhook URL & permissions'}.`,
+      );
+      return;
+    }
     onClose();
   }
 
@@ -170,7 +192,12 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
 
         {salonReady ? (
           <p className="text-[11.5px] text-emerald-800 mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2">
-            WhatsApp is connected for this salon.
+            WhatsApp is connected for this salon.{' '}
+            {wabaSubscribed
+              ? 'WABA inbound webhook is subscribed.'
+              : wabaSubError
+                ? `WABA webhook check: ${wabaSubError}`
+                : 'Click Save to subscribe WABA inbound webhooks.'}
           </p>
         ) : loaded ? (
           <p className="text-[11.5px] text-amber-900 mt-4 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2">

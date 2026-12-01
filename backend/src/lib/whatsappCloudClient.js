@@ -321,3 +321,36 @@ export async function deleteMessageTemplate(cfg, { name, hsmId } = {}) {
   }
   return { ok: true, dryRun: false, name: rawName, success: Boolean(json?.success ?? true) };
 }
+
+/** Subscribe the Meta App's webhook to a salon's WABA so inbound messages arrive. */
+export async function subscribeWabaWebhook(cfg) {
+  if (!cfg.businessAccountId || !cfg.token || cfg.dryRun) {
+    return { ok: false, skipped: true, reason: 'missing_waba_or_dry_run' };
+  }
+  const res = await fetch(wabaUrl(cfg, '/subscribed_apps'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = metaError(json, `Could not subscribe WABA (${res.status})`);
+    return { ok: false, error: err.message };
+  }
+  return { ok: true, success: Boolean(json?.success ?? true) };
+}
+
+export async function getWabaWebhookSubscriptions(cfg) {
+  if (!cfg.businessAccountId || !cfg.token || cfg.dryRun) {
+    return { subscribed: false, apps: [], skipped: true };
+  }
+  const res = await fetch(wabaUrl(cfg, '/subscribed_apps'), {
+    headers: authHeaders(cfg),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = metaError(json, `Could not check WABA subscriptions (${res.status})`);
+    return { subscribed: false, apps: [], error: err.message };
+  }
+  const apps = Array.isArray(json?.data) ? json.data : [];
+  return { subscribed: apps.length > 0, apps };
+}
