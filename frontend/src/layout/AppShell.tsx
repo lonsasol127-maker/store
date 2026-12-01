@@ -156,7 +156,7 @@ function AppShellInner() {
           </nav>
 
           <div className={`sidebar-user ${rail ? 'sidebar-user--rail' : ''}`}>
-            <Avatar name={userName} color="#D13095" size={rail ? 32 : 36} />
+            <Avatar name={userName} color="#E0409B" size={rail ? 32 : 36} />
             <div className="sidebar-user-text flex-1 min-w-0">
               <div className="sidebar-user-name truncate">{userName}</div>
               <div className="sidebar-user-meta truncate">

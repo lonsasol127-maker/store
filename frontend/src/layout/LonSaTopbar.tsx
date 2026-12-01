@@ -42,7 +42,7 @@ export function LonSaTopbar({ onMenuClick }: Props) {
         </button>
         <div className="topbar-mobile-brand lg:hidden flex items-center gap-2 min-w-0">
           <LonSaLogo size="sm" />
-          <span className="font-bold text-ink text-[15px] truncate">LonSa</span>
+          <span className="font-bold text-[var(--shell-active-text)] text-[15px] truncate">LonSa</span>
         </div>
       </div>
 

@@ -33,7 +33,7 @@ function readStoredSetting(): ThemeSetting {
   } catch {
     /* ignore */
   }
-  return 'system';
+  return 'dark';
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

@@ -58,7 +58,7 @@ export function PlatformShell() {
         </aside>
         <div className="app-main-column flex-1 flex flex-col min-w-0">
           <header className="topbar h-14 shrink-0 flex items-center px-6">
-            <h1 className="text-[14px] font-semibold text-ink">Platform console</h1>
+            <h1 className="text-[14px] font-semibold text-[var(--shell-active-text)]">Platform console</h1>
           </header>
           <main className="app-main flex-1 overflow-y-auto px-7 py-6 view-enter">
             <p className="text-[12px] text-muted mb-5 max-w-2xl leading-relaxed">

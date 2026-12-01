@@ -25,8 +25,8 @@ function smoothPath(pts: { x: number; y: number }[]) {
 
 export function KpiSparkline({
   values,
-  color = '#D13095',
-  colorAlt = '#9333EA',
+  color = '#E0409B',
+  colorAlt = '#A855F7',
   variant = 'bars',
   className = '',
 }: Props) {

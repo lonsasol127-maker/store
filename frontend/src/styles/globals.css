@@ -15,6 +15,14 @@ html {
   overflow-x: hidden;
 }
 
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+}
+
 body,
 .lonsa-app,
 .lonsa-app button,
@@ -53,32 +61,27 @@ body {
   color: var(--text-secondary);
 }
 
-/* Tailwind slate utilities don't follow theme — remap in dark mode */
-[data-theme='dark'] .lonsa-app .text-slate-400 {
-  color: var(--text-muted);
-}
-
-[data-theme='dark'] .lonsa-app .text-slate-500 {
-  color: var(--text-secondary);
-}
-
-[data-theme='dark'] .lonsa-app .text-slate-600 {
-  color: var(--text-secondary);
-}
-
-[data-theme='dark'] .lonsa-app .text-slate-700 {
-  color: var(--ink);
-}
-
+/* Dark mode remaps for Tailwind slate & light-tinted utility classes */
+[data-theme='dark'] .lonsa-app .text-slate-400,
+[data-theme='dark'] .auth-shell .text-slate-400,
 [data-theme='dark'] .public-page .text-slate-400,
+[data-theme='dark'] .public-gradient-shell .text-slate-400 {
+  color: var(--text-muted);
+}
+
+[data-theme='dark'] .lonsa-app .text-slate-500,
+[data-theme='dark'] .lonsa-app .text-slate-600,
+[data-theme='dark'] .auth-shell .text-slate-500,
+[data-theme='dark'] .auth-shell .text-slate-600,
 [data-theme='dark'] .public-page .text-slate-500,
-[data-theme='dark'] .public-page .text-slate-600 {
+[data-theme='dark'] .public-page .text-slate-600,
+[data-theme='dark'] .public-gradient-shell .text-slate-500 {
   color: var(--text-secondary);
 }
 
-[data-theme='dark'] .public-gradient-shell .text-slate-400,
-[data-theme='dark'] .public-gradient-shell .text-slate-500 {
-  color: var(--text-muted);
+[data-theme='dark'] .lonsa-app .text-slate-700,
+[data-theme='dark'] .auth-shell .text-slate-700 {
+  color: var(--ink);
 }
 
 .list-row-hover:hover {
@@ -105,19 +108,25 @@ html {
   font-family: Inter, system-ui, sans-serif;
 }
 
-/* Surfaces & borders that still use Tailwind slate/white — theme in dark mode */
 [data-theme='dark'] .lonsa-app .bg-white,
+[data-theme='dark'] .lonsa-app .bg-white\/95,
 [data-theme='dark'] .lonsa-app .bg-white\/90,
+[data-theme='dark'] .lonsa-app .bg-white\/85,
+[data-theme='dark'] .lonsa-app .bg-white\/80,
 [data-theme='dark'] .lonsa-app .bg-white\/50,
+[data-theme='dark'] .auth-shell .bg-white,
+[data-theme='dark'] .auth-shell .bg-white\/90,
 [data-theme='dark'] .public-gradient-shell .bg-white,
 [data-theme='dark'] .public-gradient-shell .bg-white\/90 {
   background-color: var(--bg-glass) !important;
 }
 
 [data-theme='dark'] .lonsa-app .bg-slate-100,
-[data-theme='dark'] .lonsa-app .bg-slate-50 {
+[data-theme='dark'] .lonsa-app .bg-slate-50,
+[data-theme='dark'] .auth-shell .bg-slate-100,
+[data-theme='dark'] .auth-shell .bg-slate-50 {
   background-color: var(--tabs-bg) !important;
-  color: var(--text-secondary);
+  color: var(--text-secondary) !important;
 }
 
 [data-theme='dark'] .lonsa-app .border-slate-100,
@@ -130,17 +139,17 @@ html {
 }
 
 [data-theme='dark'] .lonsa-app .from-pink-50 {
-  --tw-gradient-from: rgba(209, 48, 149, 0.14) var(--tw-gradient-from-position);
-  --tw-gradient-to: rgb(209 48 149 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-from: rgba(224, 64, 155, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(224 64 155 / 0) var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
 }
 
 [data-theme='dark'] .lonsa-app .to-violet-50 {
-  --tw-gradient-to: rgba(123, 92, 255, 0.12) var(--tw-gradient-to-position);
+  --tw-gradient-to: rgba(168, 85, 247, 0.14) var(--tw-gradient-to-position);
 }
 
 [data-theme='dark'] .lonsa-app .border-pink-100 {
-  border-color: rgba(209, 48, 149, 0.22) !important;
+  border-color: rgba(224, 64, 155, 0.24) !important;
 }
 
 [data-theme='dark'] .lonsa-app .bg-emerald-50,
@@ -148,8 +157,38 @@ html {
   background-color: var(--alert-success-bg) !important;
 }
 
-[data-theme='dark'] .lonsa-app .text-emerald-800 {
-  color: #5eead4 !important;
+[data-theme='dark'] .lonsa-app .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.3) !important;
+}
+
+[data-theme='dark'] .lonsa-app .text-emerald-800,
+[data-theme='dark'] .lonsa-app .text-emerald-700,
+[data-theme='dark'] .lonsa-app .text-emerald-600 {
+  color: #6ee7b7 !important;
+}
+
+[data-theme='dark'] .lonsa-app .bg-amber-50,
+[data-theme='dark'] .lonsa-app .bg-amber-100 {
+  background-color: rgba(245, 158, 122, 0.15) !important;
+}
+
+[data-theme='dark'] .lonsa-app .border-amber-200 {
+  border-color: rgba(245, 158, 122, 0.32) !important;
+}
+
+[data-theme='dark'] .lonsa-app .text-amber-900,
+[data-theme='dark'] .lonsa-app .text-amber-800,
+[data-theme='dark'] .lonsa-app .text-amber-700 {
+  color: #fed7aa !important;
+}
+
+[data-theme='dark'] .lonsa-app .bg-violet-50,
+[data-theme='dark'] .lonsa-app .bg-sky-50 {
+  background-color: rgba(168, 85, 247, 0.16) !important;
+}
+
+[data-theme='dark'] .lonsa-app .border-violet-200 {
+  border-color: rgba(168, 85, 247, 0.32) !important;
 }
 
 [data-theme='dark'] .lonsa-app .bg-red-50 {
@@ -162,14 +201,14 @@ html {
 }
 
 [data-theme='dark'] .lonsa-app .text-slate-200 {
-  color: rgba(255, 255, 255, 0.18) !important;
+  color: rgba(255, 255, 255, 0.22) !important;
 }
 
 [data-theme='dark'] .lonsa-app .bg-pink-50\/50 {
-  background-color: rgba(209, 48, 149, 0.08) !important;
+  background-color: rgba(224, 64, 155, 0.1) !important;
 }
 
 [data-theme='dark'] select option {
-  background: var(--bg-glass-strong);
-  color: var(--ink);
+  background: #190e30;
+  color: #ffffff;
 }

@@ -49,7 +49,9 @@ export function BranchSwitcher({ className = '', variant = 'topbar' }: Props) {
         title={`Branch: ${branchName}`}
       >
         <span className="branch-switcher-trigger-label">{branchName}</span>
-        {tenant.branches.length > 1 ? <ChevronDown size={14} className="text-muted shrink-0" /> : null}
+        {tenant.branches.length > 1 ? (
+          <ChevronDown size={14} className="text-[var(--shell-muted)] shrink-0" />
+        ) : null}
       </button>
       {open && tenant.branches.length > 1 ? (
         <div className="dropdown branch-switcher-menu branch-switcher-menu--topbar">

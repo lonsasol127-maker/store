@@ -58,7 +58,7 @@ function GuideModalBody({ onOpenSetup }: { onOpenSetup: () => void }) {
     {
       title: '4. Twenty-four hour rule',
       body: 'After 24h without a customer reply, use Marketing templates or quick chips, then send from Inbox or Marketing.',
-      className: 'bg-[#D13095]/10 border border-[#D13095]/20',
+      className: 'bg-hot/10 border border-hot/20',
     },
   ];
 

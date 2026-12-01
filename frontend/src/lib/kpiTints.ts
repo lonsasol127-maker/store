@@ -2,31 +2,25 @@ export type KpiTint = 'revenue' | 'bookings' | 'noShow' | 'customers';
 
 export type KpiSparkVariant = 'area' | 'bars' | 'waves' | 'line';
 
-const LIGHT_ACCENT: Record<KpiTint, string> = {
-  revenue: '#D13095',
-  bookings: '#F472B6',
-  noShow: '#BE185D',
-  customers: '#9D174D',
+const ACCENT: Record<KpiTint, string> = {
+  revenue: '#9333EA',
+  bookings: '#A855F7',
+  noShow: '#E0409B',
+  customers: '#F59E7A',
 };
 
-const DARK_ACCENT: Record<KpiTint, string> = {
-  revenue: '#2563EB',
-  bookings: '#BE185D',
-  noShow: '#D97706',
-  customers: '#0D9488',
-};
-
-const DARK_ACCENT_ALT: Partial<Record<KpiTint, string>> = {
-  bookings: '#9333EA',
+const ACCENT_ALT: Partial<Record<KpiTint, string>> = {
+  revenue: '#E0409B',
+  bookings: '#E0409B',
 };
 
 export function kpiAccentFor(tint: KpiTint, isDark: boolean): string {
-  return isDark ? DARK_ACCENT[tint] : LIGHT_ACCENT[tint];
+  if (tint === 'revenue' && isDark) return '#A855F7';
+  return ACCENT[tint];
 }
 
-export function kpiAccentAltFor(tint: KpiTint, isDark: boolean): string | undefined {
-  if (!isDark) return undefined;
-  return DARK_ACCENT_ALT[tint];
+export function kpiAccentAltFor(tint: KpiTint, _isDark: boolean): string | undefined {
+  return ACCENT_ALT[tint];
 }
 
 export function kpiSparkVariant(tint: KpiTint): KpiSparkVariant {

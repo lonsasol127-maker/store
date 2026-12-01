@@ -3,20 +3,31 @@ import { getBranchPricingFactor } from '../lib/resolveBranch.js';
 import * as crmModel from '../models/crmModel.js';
 const { COUNTABLE_APPT_STATUSES } = crmModel;
 
-function startOfTodayIso() {
-  const d = new Date();
+function resolveAnchorDate(dateStr) {
+  if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+    const [y, m, d] = dateStr.trim().split('-').map(Number);
+    const parsed = new Date(y, m - 1, d);
+    if (!Number.isNaN(parsed.getTime()) && parsed.getFullYear() === y && parsed.getMonth() === m - 1 && parsed.getDate() === d) {
+      return parsed;
+    }
+  }
+  return new Date();
+}
+
+function startOfDayIso(anchor) {
+  const d = new Date(anchor);
   d.setHours(0, 0, 0, 0);
   return d.toISOString();
 }
 
-function endOfTodayIso() {
-  const d = new Date();
+function endOfDayIso(anchor) {
+  const d = new Date(anchor);
   d.setHours(23, 59, 59, 999);
   return d.toISOString();
 }
 
-function startOfDayOffset(daysAgo) {
-  const d = new Date();
+function startOfDayOffset(anchor, daysAgo) {
+  const d = new Date(anchor);
   d.setDate(d.getDate() - daysAgo);
   d.setHours(0, 0, 0, 0);
   return d.toISOString();
@@ -65,10 +76,10 @@ function buildStatusBreakdown(appts) {
   return rows;
 }
 
-function buildRevenueTrend7d(appts, factor) {
+function buildRevenueTrend7d(appts, factor, anchor) {
   const days = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
+    const d = new Date(anchor);
     d.setDate(d.getDate() - i);
     d.setHours(0, 0, 0, 0);
     const date = localDateKey(d.toISOString());
@@ -92,10 +103,10 @@ function buildRevenueTrend7d(appts, factor) {
   return days.map((d) => ({ ...d, revenue: Math.round(d.revenue * factor) }));
 }
 
-function emptyDaySeries() {
+function emptyDaySeries(anchor) {
   const days = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
+    const d = new Date(anchor);
     d.setDate(d.getDate() - i);
     d.setHours(0, 0, 0, 0);
     days.push(localDateKey(d.toISOString()));
@@ -103,8 +114,8 @@ function emptyDaySeries() {
   return days;
 }
 
-function buildNoShowTrend7d(appts) {
-  const keys = emptyDaySeries();
+function buildNoShowTrend7d(appts, anchor) {
+  const keys = emptyDaySeries(anchor);
   const stats = new Map(keys.map((k) => [k, { outcomes: 0, noShows: 0 }]));
   for (const a of appts) {
     const key = localDateKey(a.starts_at);
@@ -120,8 +131,8 @@ function buildNoShowTrend7d(appts) {
   });
 }
 
-function buildNewCustomersTrend7d(signups) {
-  const keys = emptyDaySeries();
+function buildNewCustomersTrend7d(signups, anchor) {
+  const keys = emptyDaySeries(anchor);
   const counts = new Map(keys.map((k) => [k, 0]));
   for (const row of signups) {
     const key = localDateKey(row.created_at);
@@ -172,33 +183,39 @@ function summaryFromAppointments(appts, factor) {
   };
 }
 
-export async function getDashboardSummary(orgId, branchId) {
+export async function getDashboardSummary(orgId, branchId, dateStr) {
+  const anchor = resolveAnchorDate(dateStr);
   const { factor } = await getBranchPricingFactor(orgId, branchId);
-  const from = startOfTodayIso();
-  const to = endOfTodayIso();
+  const from = startOfDayIso(anchor);
+  const to = endOfDayIso(anchor);
 
-  const appts = await crmModel.listAppointmentsForBranch(orgId, branchId, { from, to });
-  const newCustomers = await crmModel.countNewCustomersSince(orgId, from, branchId);
+  const [appts, signups] = await Promise.all([
+    crmModel.listAppointmentsForBranch(orgId, branchId, { from, to }),
+    crmModel.listCustomerSignupsSince(orgId, from, to, branchId),
+  ]);
 
   return {
     ...summaryFromAppointments(appts, factor),
-    newCustomers,
+    newCustomers: signups.length,
   };
 }
 
-export async function getDashboardDetail(orgId, branchId) {
+export async function getDashboardDetail(orgId, branchId, dateStr) {
+  const anchor = resolveAnchorDate(dateStr);
+  const anchorKey = localDateKey(startOfDayIso(anchor));
   const { branch, factor, org, branches } = await getBranchPricingFactor(orgId, branchId);
-  const from = startOfTodayIso();
-  const to = endOfTodayIso();
+  const from = startOfDayIso(anchor);
+  const to = endOfDayIso(anchor);
 
-  const weekFrom = startOfDayOffset(6);
-  const [allAppts, staffRows, newCustomers, weekAppts, weekSignups] = await Promise.all([
+  const weekFrom = startOfDayOffset(anchor, 6);
+  const [allAppts, staffRows, weekAppts, weekSignups] = await Promise.all([
     crmModel.listAppointmentsForOrg(orgId, { from, to }),
     crmModel.listStaffForOrg(orgId),
-    crmModel.countNewCustomersSince(orgId, from, branchId),
     crmModel.listAppointmentsForBranch(orgId, branchId, { from: weekFrom, to }),
     crmModel.listCustomerSignupsSince(orgId, weekFrom, to, branchId),
   ]);
+
+  const newCustomers = weekSignups.filter((row) => localDateKey(row.created_at) === anchorKey).length;
 
   const appts = allAppts.filter((a) => a.branch_id === branchId);
   const summaryBase = {
@@ -265,9 +282,9 @@ export async function getDashboardDetail(orgId, branchId) {
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 5);
 
-  const revenueTrend7d = buildRevenueTrend7d(weekAppts, factor);
-  const noShowTrend7d = buildNoShowTrend7d(weekAppts);
-  const newCustomersTrend7d = buildNewCustomersTrend7d(weekSignups);
+  const revenueTrend7d = buildRevenueTrend7d(weekAppts, factor, anchor);
+  const noShowTrend7d = buildNoShowTrend7d(weekAppts, anchor);
+  const newCustomersTrend7d = buildNewCustomersTrend7d(weekSignups, anchor);
 
   return {
     summary: summaryBase,

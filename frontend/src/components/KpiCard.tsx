@@ -1,3 +1,4 @@
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { KpiSparkline } from '@/components/KpiSparkline';
 import { kpiAccentAltFor, kpiSparkVariant, type KpiTint } from '@/lib/kpiTints';
 import { useTheme } from '@/context/ThemeContext';
@@ -6,12 +7,15 @@ import type { LucideIcon } from 'lucide-react';
 type Props = {
   label: string;
   value: string;
+  /** Numeric value to smoothly animate to via AnimatedNumber */
+  numericValue?: number;
+  formatValue?: (n: number) => string;
   sub?: string;
   icon: LucideIcon;
   color: string;
   delta?: string;
   good?: boolean;
-  /** Pastel tint in dark mode (reference dashboard KPI row) */
+  /** Pastel tint (reference dashboard KPI row) */
   tint?: KpiTint;
   /** Last 7 days — simple strip at bottom of card */
   sparkline?: number[];
@@ -23,13 +27,27 @@ function kpiTintClass(tint?: KpiTint) {
   return `kpi--tint-${tint}`;
 }
 
-export function KpiCard({ label, value, sub, icon: Icon, color, delta, good, tint, sparkline }: Props) {
+export function KpiCard({
+  label,
+  value,
+  numericValue,
+  formatValue,
+  sub,
+  icon: Icon,
+  color,
+  delta,
+  good,
+  tint,
+  sparkline,
+}: Props) {
   const { resolved } = useTheme();
   const isDark = resolved === 'dark';
   const hasTrend = Boolean(sparkline?.length);
-  const refLayout = Boolean(isDark && tint && hasTrend);
+  const refLayout = Boolean(tint && hasTrend);
   const sparkVariant = tint ? kpiSparkVariant(tint) : 'bars';
   const colorAlt = tint ? kpiAccentAltFor(tint, isDark) : undefined;
+  const renderedValue =
+    numericValue !== undefined ? <AnimatedNumber value={numericValue} format={formatValue} /> : value;
 
   return (
     <div
@@ -49,7 +67,7 @@ export function KpiCard({ label, value, sub, icon: Icon, color, delta, good, tin
               <div className="text-[12px] font-semibold kpi-label leading-tight">{label}</div>
             </div>
             <div className="kpi-value text-[26px] sm:text-[28px] leading-none font-extrabold tracking-tight tabular-nums mt-2">
-              {value}
+              {renderedValue}
             </div>
             {delta ? (
               <span className={`delta delta--kpi mt-2 inline-flex ${good !== false ? 'good' : 'bad'}`}>{delta}</span>
@@ -79,7 +97,7 @@ export function KpiCard({ label, value, sub, icon: Icon, color, delta, good, tin
                 ) : null}
               </div>
               <div className="kpi-value text-[29px] leading-none font-extrabold tracking-tight tabular-nums mt-1">
-                {value}
+                {renderedValue}
               </div>
               {sub ? <div className="text-[11.5px] kpi-sub mt-1">{sub}</div> : null}
             </div>

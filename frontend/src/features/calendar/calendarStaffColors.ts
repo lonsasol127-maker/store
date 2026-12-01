@@ -1,9 +1,9 @@
-/** Magenta family only — matches CRM theme (ignores legacy DB blues on calendar). */
+/** LonSa Plum-Purple-Rose Palette (#9333EA · #A855F7 · #E0409B · #F59E7A · #C084FC). */
 export const CALENDAR_STYLIST_COLORS = [
-  '#D13095',
-  '#BE185D',
-  '#F472B6',
-  '#9D174D',
+  '#9333EA',
+  '#A855F7',
+  '#E0409B',
+  '#F59E7A',
   '#C084FC',
 ] as const;
 

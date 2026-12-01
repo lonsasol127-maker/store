@@ -265,9 +265,6 @@ export function WhatsAppTemplateManager({
           <h3 className="text-[13px] font-semibold text-ink">
             Salon WhatsApp Templates (Meta WABA)
           </h3>
-          <p className="text-[11px] text-muted mt-0.5">
-            Only 3 templates needed: Booking confirmation, Appointment reminder, and Marketing (book slot). Remove any unwanted ones below.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
@@ -316,7 +313,7 @@ export function WhatsAppTemplateManager({
           const metaTpl = templateByName.get(activeName);
           const sameCat = templates.filter((t) => t.category === core.category);
           return (
-            <div key={core.key} className="rounded-lg border border-line bg-white/85 p-3 space-y-2 min-w-0">
+            <div key={core.key} className="rounded-lg border border-line bg-bg-glass p-3 space-y-2 min-w-0">
               <div className="flex items-start justify-between gap-2 min-w-0">
                 <div className="min-w-0">
                   <p className="text-[12px] font-semibold text-ink">{core.label}</p>
@@ -369,7 +366,7 @@ export function WhatsAppTemplateManager({
       {showCreate ? (
         <form
           onSubmit={(e) => void createCustomTemplate(e)}
-          className="rounded-xl border border-sky2/30 bg-white p-4 space-y-3"
+          className="rounded-xl border border-sky2/30 bg-bg-glass p-4 space-y-3"
         >
           <div className="flex items-center justify-between">
             <h4 className="text-[12.5px] font-semibold text-ink">Create new Meta WhatsApp template</h4>
@@ -504,7 +501,7 @@ export function WhatsAppTemplateManager({
               return (
                 <div
                   key={key}
-                  className="rounded-lg border border-line bg-white/90 p-2.5 flex flex-col justify-between gap-2 min-w-0"
+                  className="rounded-lg border border-line bg-bg-glass p-2.5 flex flex-col justify-between gap-2 min-w-0"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center justify-between gap-2 min-w-0">

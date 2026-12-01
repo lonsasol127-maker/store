@@ -1,13 +1,20 @@
+import { AnimatedNumber } from '@/components/AnimatedNumber';
+import { Avatar } from '@/components/Avatar';
 import { Card } from '@/components/Card';
 import { PageHeader } from '@/components/PageHeader';
+import { Modal } from '@/components/ui/Modal';
 import { PageError, PageLoading } from '@/components/ui/PageState';
 import { useTenant } from '@/context/TenantContext';
+import { WhatsAppMetaSetupModal } from '@/features/whatsapp-inbox/WhatsAppMetaSetupModal';
 import { useFetch } from '@/hooks/useFetch';
-import { Inbox, Megaphone, MessageCircle, Star } from 'lucide-react';
-import { invalidateApiCache } from '@/lib/api';
-import { useCallback, useState, type ReactNode } from 'react';
+import { apiFetch, invalidateApiCache } from '@/lib/api';
+import { inr } from '@/lib/format';
+import { Inbox, LayoutGrid, MessageCircle, RotateCcw, Send, Settings2, Star, Zap } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MarketingWhatsAppPanel, type MarketingWaStatus } from './MarketingWhatsAppPanel';
+import { smartLinkUrl } from './waMarketingPresets';
+import { WhatsAppTemplateManager, type TemplatesApiResponse } from './WhatsAppTemplateManager';
 
 type Camp = {
   id: string;
@@ -17,6 +24,14 @@ type Camp = {
   reach: number;
   sentAt: string;
   templateName?: string | null;
+};
+
+type ReviewRow = {
+  name: string;
+  stars: number;
+  text: string;
+  source: string;
+  when: string;
 };
 
 type MarketingPayload = {
@@ -32,7 +47,18 @@ type MarketingPayload = {
     marketing: string;
     utility?: string;
   };
-  reviews: { name: string; stars: number; text: string; source: string; when: string }[];
+  reviews: ReviewRow[];
+};
+
+type CustomerSummary = {
+  id: string;
+  name: string;
+  phone: string;
+  visits: number;
+  spend: number;
+  lastVisitDays: number | null;
+  branch: string;
+  favourite?: string;
 };
 
 const EMPTY_WA: MarketingWaStatus = {
@@ -49,20 +75,124 @@ const EMPTY_WA: MarketingWaStatus = {
 };
 
 export function MarketingPage() {
-  const { ready, orgName, branches } = useTenant();
+  const { ready, orgName, orgSlug, branches } = useTenant();
+  const orgKey = orgSlug ?? 'default';
   const branchLabel = branches[0]?.name ?? orgName ?? 'Your salon';
+  const salonLabel = orgName ?? branchLabel;
+  const guestUrl = smartLinkUrl(orgKey);
+
   const [waRefresh, setWaRefresh] = useState(0);
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [showMetaSetup, setShowMetaSetup] = useState(false);
+
+  const [tplData, setTplData] = useState<TemplatesApiResponse | null>(null);
+  const [tplLoading, setTplLoading] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState('salon_marketing');
+  const [category, setCategory] = useState<'UTILITY' | 'MARKETING'>('MARKETING');
+
+  const [winBackBusyId, setWinBackBusyId] = useState<string | null>(null);
+  const [winBackNotice, setWinBackNotice] = useState<string | null>(null);
+  const [winBackError, setWinBackError] = useState<string | null>(null);
 
   const marketing = useFetch<MarketingPayload>(ready ? 'marketing' : '', [ready, waRefresh]);
   const whatsapp = useFetch<MarketingWaStatus>(ready ? 'whatsapp/status' : '', [ready, waRefresh]);
+  const customersReq = useFetch<{ customers: CustomerSummary[]; total: number }>(
+    ready ? 'customers?q=&tier=all' : '',
+    [ready, waRefresh],
+  );
+
+  const loadTemplates = useCallback(async () => {
+    setTplLoading(true);
+    const res = await apiFetch('/whatsapp/templates');
+    if (res.ok) {
+      const json = (await res.json()) as TemplatesApiResponse;
+      setTplData(json);
+    }
+    setTplLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (ready) void loadTemplates();
+  }, [loadTemplates, orgKey, ready]);
 
   const refreshAll = useCallback(() => {
     invalidateApiCache();
     setWaRefresh((n) => n + 1);
-  }, []);
+    void loadTemplates();
+  }, [loadTemplates]);
+
+  useEffect(() => {
+    const mkt = tplData?.assigned?.marketing || whatsapp.data?.templates.marketing;
+    if (mkt) setSelectedTemplate(mkt);
+  }, [tplData?.assigned?.marketing, whatsapp.data?.templates.marketing]);
+
+  const allCustomers = customersReq.data?.customers ?? [];
+  const lapsedCustomers = useMemo(
+    () =>
+      allCustomers
+        .filter((c) => c.lastVisitDays != null && c.lastVisitDays >= 60)
+        .sort((a, b) => b.spend - a.spend || (b.lastVisitDays ?? 0) - (a.lastVisitDays ?? 0)),
+    [allCustomers],
+  );
+
+  function handleSelectTemplate(name: string, forcedCat?: 'UTILITY' | 'MARKETING') {
+    setSelectedTemplate(name);
+    if (forcedCat) {
+      setCategory(forcedCat);
+      return;
+    }
+    const found = tplData?.templates?.find((t) => t.name === name);
+    if (found) setCategory(found.category === 'MARKETING' ? 'MARKETING' : 'UTILITY');
+  }
+
+  async function sendWinBack(target?: CustomerSummary) {
+    setWinBackBusyId(target ? target.id : '__all__');
+    setWinBackError(null);
+    setWinBackNotice(null);
+
+    const offer = `We miss you at ${salonLabel}! Enjoy 20% off your next visit — book here: ${guestUrl}`;
+    const body = target
+      ? {
+          category: 'MARKETING',
+          audience: 'custom',
+          templateName: tplData?.assigned?.marketing || selectedTemplate || 'salon_marketing',
+          offerText: offer,
+          records: [
+            ['phone', 'name', 'offer'],
+            [target.phone, target.name, offer],
+          ],
+        }
+      : {
+          category: 'MARKETING',
+          audience: 'lapsed',
+          templateName: tplData?.assigned?.marketing || selectedTemplate || 'salon_marketing',
+          offerText: offer,
+        };
+
+    const res = await apiFetch('/whatsapp/broadcast', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    const json = await res.json().catch(() => ({}));
+    setWinBackBusyId(null);
+
+    if (!res.ok) {
+      setWinBackError(json?.error?.message ?? 'Could not send win-back message.');
+      return;
+    }
+    setWinBackNotice(
+      target
+        ? `Sent win-back WhatsApp to ${target.name}${json.dryRun ? ' (dry run)' : ''}.`
+        : `Sent win-back WhatsApp to ${json.sent ?? 0}/${json.total ?? lapsedCustomers.length} lapsed guests${
+            json.dryRun ? ' (dry run)' : ''
+          }.`,
+    );
+    invalidateApiCache();
+    setWaRefresh((n) => n + 1);
+  }
 
   const loading = marketing.loading || whatsapp.loading;
-  if (loading) return <PageLoading label="Loading marketing…" />;
+  if (loading && !marketing.data) return <PageLoading label="Loading marketing…" />;
   if (marketing.error || !marketing.data) {
     return <PageError>Could not load marketing.</PageError>;
   }
@@ -70,187 +200,405 @@ export function MarketingPage() {
   const data = marketing.data;
   const wa = whatsapp.data ?? EMPTY_WA;
 
-  const subtitle = data.stats.whatsappReady
-    ? `WhatsApp connected · ${branchLabel}`
-    : `Win-back, reminders & broadcasts · ${branchLabel}`;
-
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader
         title="Marketing"
-        subtitle={subtitle}
+        subtitle={`WhatsApp campaigns · reviews · reactivation for ${branchLabel}`}
         actions={
           <>
-            <Link to="/inbox" className="btn-ghost !h-9 text-sm gap-1.5">
-              <Inbox size={16} />
+            <button
+              type="button"
+              className="btn-ghost !h-9 text-sm gap-1.5"
+              onClick={() => setShowTemplates(true)}
+            >
+              <LayoutGrid size={15} />
+              Templates
+              {tplData?.templates?.length ? (
+                <span className="chip-status !text-[10px] !py-0">{tplData.templates.length}</span>
+              ) : null}
+            </button>
+            <Link to="/inbox" className="btn-ghost !h-9 text-sm gap-1.5 no-underline">
+              <Inbox size={15} />
               WhatsApp Inbox
             </Link>
+            <button
+              type="button"
+              className="btn-primary !h-9 text-sm gap-1.5"
+              onClick={() => setShowMetaSetup(true)}
+            >
+              <Settings2 size={15} />
+              WhatsApp setup
+            </button>
           </>
         }
       />
 
-      <MarketingStatsRow stats={data.stats} templates={data.templates} />
+      <MarketingWhatsAppPanel
+        whatsapp={wa}
+        tplData={tplData}
+        totalCustomers={customersReq.data?.total ?? allCustomers.length}
+        lapsedCount={lapsedCustomers.length}
+        whatsappCampaignCount={data.stats.whatsappCampaigns}
+        selectedTemplate={selectedTemplate}
+        category={category}
+        onSelectTemplate={handleSelectTemplate}
+        onRefresh={refreshAll}
+      />
 
-      <MarketingWhatsAppPanel whatsapp={wa} onRefresh={refreshAll} />
-
-      <div className="grid lg:grid-cols-2 gap-4">
-        <MarketingCampaignsCard campaigns={data.campaigns} />
-        <MarketingReviewsCard reviews={data.reviews} />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <FeedbackBreakdownCard reviews={data.reviews} />
+        <RecentReviewsCard reviews={data.reviews} />
+        <ReactivationCard
+          lapsed={lapsedCustomers}
+          busyId={winBackBusyId}
+          notice={winBackNotice}
+          error={winBackError}
+          onSendOne={(c) => void sendWinBack(c)}
+          onSendAll={() => void sendWinBack()}
+        />
       </div>
+
+      <RecentCampaignsTable
+        campaigns={data.campaigns}
+        onSelectTemplate={(name) => handleSelectTemplate(name)}
+      />
+
+      <Modal
+        open={showTemplates}
+        onClose={() => setShowTemplates(false)}
+        title="WhatsApp templates (Meta WABA)"
+        size="lg"
+      >
+        <WhatsAppTemplateManager
+          orgSlug={orgKey}
+          orgName={salonLabel}
+          data={tplData}
+          loading={tplLoading}
+          onRefresh={() => {
+            void loadTemplates();
+            refreshAll();
+          }}
+          onPickForSend={({ name, category: cat }) => {
+            handleSelectTemplate(name, cat);
+            setShowTemplates(false);
+          }}
+        />
+      </Modal>
+
+      {showMetaSetup ? (
+        <WhatsAppMetaSetupModal
+          orgSlug={orgKey}
+          orgName={orgName ?? 'Salon'}
+          salonLabel={branchLabel}
+          onClose={() => setShowMetaSetup(false)}
+          onSaved={() => refreshAll()}
+        />
+      ) : null}
     </div>
   );
 }
 
-function MarketingStatsRow({
-  stats,
-  templates,
-}: {
-  stats: MarketingPayload['stats'];
-  templates: MarketingPayload['templates'];
-}) {
-  return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-      <StatTile
-        icon={<Megaphone size={18} className="text-sky2" />}
-        label="Campaigns"
-        value={String(stats.totalCampaigns)}
-        hint={`${stats.whatsappCampaigns} on WhatsApp`}
-      />
-      <StatTile
-        icon={<MessageCircle size={18} className="text-emerald-600" />}
-        label="WhatsApp"
-        value={stats.whatsappReady ? 'Connected' : 'Setup'}
-        hint={stats.whatsappReady ? 'Ready to send' : 'Open setup below'}
-        accent={stats.whatsappReady}
-      />
-      <StatTile
-        icon={<MessageCircle size={18} className="text-violet-600" />}
-        label="Marketing template"
-        value={templates.marketing}
-        hint="Promo & book slot"
-        mono
-      />
-      <StatTile
-        icon={<MessageCircle size={18} className="text-muted" />}
-        label="Booking & reminder"
-        value={templates.appointmentConfirmed || 'appointment_confirmed'}
-        hint={templates.appointmentReminder || 'appointment_reminder'}
-        mono
-      />
-    </div>
-  );
-}
+function FeedbackBreakdownCard({ reviews }: { reviews: ReviewRow[] }) {
+  const total = reviews.length;
+  const avg = total > 0 ? reviews.reduce((s, r) => s + r.stars, 0) / total : 0;
+  const counts = [5, 4, 3, 2, 1].map((star) => ({
+    star,
+    count: reviews.filter((r) => Math.round(r.stars) === star).length,
+  }));
+  const pctFill = total > 0 ? Math.min(100, Math.round((avg / 5) * 100)) : 0;
 
-function StatTile({
-  icon,
-  label,
-  value,
-  hint,
-  accent,
-  mono,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  hint: string;
-  accent?: boolean;
-  mono?: boolean;
-}) {
   return (
-    <Card className="p-4 flex gap-3 items-start">
-      <div className="shrink-0 mt-0.5">{icon}</div>
-      <div className="min-w-0">
-        <div className="text-[11px] font-medium text-muted uppercase tracking-wide">{label}</div>
-        <div
-          className={`text-[15px] font-bold text-ink mt-0.5 truncate ${mono ? 'font-mono text-[12px]' : ''} ${accent ? 'text-emerald-800' : ''}`}
-        >
-          {value}
+    <Card className="p-5 flex flex-col justify-between gap-4">
+      <div>
+        <div className="flex items-start justify-between gap-2 mb-4">
+          <div>
+            <h2 className="font-semibold text-ink text-[15px]">Feedback &amp; reviews</h2>
+            <p className="text-[12px] text-muted">Smart Link rating summary</p>
+          </div>
+          <Link to="/smart-link" className="btn-ghost btn-sm no-underline">
+            Smart Link
+          </Link>
         </div>
-        <div className="text-[11px] text-muted mt-0.5">{hint}</div>
+
+        <div className="flex items-center gap-4">
+          <div
+            className="w-24 h-24 rounded-full shrink-0 grid place-items-center"
+            style={{
+              background:
+                pctFill > 0
+                  ? `conic-gradient(#e0409b 0% ${pctFill}%, var(--bar-track) ${pctFill}% 100%)`
+                  : 'var(--bar-track)',
+            }}
+          >
+            <div className="w-[70px] h-[70px] rounded-full bg-bg-glass-strong border border-line flex flex-col items-center justify-center">
+              <span className="text-[19px] font-extrabold text-ink leading-none tabular-nums">
+                {avg.toFixed(1)}
+              </span>
+              <span className="text-[9.5px] uppercase tracking-wider text-muted mt-1">Avg</span>
+            </div>
+          </div>
+
+          <div className="flex-1 space-y-1.5 min-w-0">
+            {counts.map((row) => {
+              const pct = total > 0 ? Math.round((row.count / total) * 100) : 0;
+              return (
+                <div key={row.star} className="flex items-center gap-2 text-[11.5px]">
+                  <span className="w-6 text-secondary font-medium shrink-0">{row.star}★</span>
+                  <div className="flex-1 h-1.5 rounded-full bg-[var(--bar-track)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${pct}%`,
+                        background: 'linear-gradient(90deg, #a855f7, #e0409b)',
+                      }}
+                    />
+                  </div>
+                  <span className="w-8 text-right text-muted tabular-nums">{pct}%</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-line">
+        <div className="rounded-xl bg-bg-glass border border-line p-2.5 text-center">
+          <div className="text-[15px] font-bold text-ink tabular-nums">
+            <AnimatedNumber value={total} />
+          </div>
+          <div className="text-[11px] text-muted">Total reviews</div>
+        </div>
+        <div className="rounded-xl bg-bg-glass border border-line p-2.5 text-center">
+          <div className="text-[15px] font-bold text-ink tabular-nums">
+            {total > 0 ? `${avg.toFixed(1)}★` : '—'}
+          </div>
+          <div className="text-[11px] text-muted">Average score</div>
+        </div>
       </div>
     </Card>
   );
 }
 
-function MarketingCampaignsCard({ campaigns }: { campaigns: Camp[] }) {
-  const whatsapp = campaigns.filter((c) => c.channel === 'WhatsApp');
-
+function RecentReviewsCard({ reviews }: { reviews: ReviewRow[] }) {
   return (
-    <Card className="p-5">
-      <h2 className="font-semibold text-ink text-[15px] mb-1">Campaign history</h2>
-      <p className="text-[12px] text-muted mb-4">Broadcasts and reminders sent from this salon.</p>
-      {campaigns.length === 0 ? (
-        <div className="panel-inset text-center py-8 text-[13px] text-muted">
-          No campaigns yet. Send a test or broadcast above to create your first row.
+    <Card className="p-5 flex flex-col">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h2 className="font-semibold text-ink text-[15px] flex items-center gap-2">
+          <Star size={16} className="text-sky2" />
+          Recent reviews
+        </h2>
+        <span className="chip-status text-[10.5px]">
+          <AnimatedNumber value={reviews.length} /> logged
+        </span>
+      </div>
+
+      {reviews.length === 0 ? (
+        <div className="panel-inset text-center py-10 px-4 text-[13px] text-secondary my-auto">
+          No guest reviews yet. Reviews submitted on your{' '}
+          <Link to="/smart-link" className="text-sky2 font-semibold">
+            Smart Link
+          </Link>{' '}
+          will appear here.
         </div>
       ) : (
-        <ul className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
-          {campaigns.map((c) => (
-            <li key={c.id} className="panel-inset text-sm">
-              <div className="flex justify-between items-start gap-2 font-semibold text-ink">
-                <span className="flex items-center gap-1.5">
-                  {c.channel === 'WhatsApp' ? (
-                    <MessageCircle size={14} className="text-sky2 shrink-0" />
-                  ) : null}
-                  {c.channel}
-                </span>
-                <span className="chip-status shrink-0">{c.status}</span>
+        <ul className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+          {reviews.map((r) => (
+            <li key={r.name + r.when} className="panel-inset">
+              <div className="flex items-start gap-2.5">
+                <Avatar name={r.name} size={30} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink text-[13px] truncate">{r.name}</span>
+                    <span className="text-[11px] text-muted shrink-0">
+                      {r.source} · {r.when}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-sky2 leading-none mt-0.5">
+                    {'★'.repeat(Math.max(1, Math.round(r.stars)))}
+                  </div>
+                  <p className="text-[12.5px] text-secondary mt-1.5 leading-snug">{r.text}</p>
+                </div>
               </div>
-              <p className="text-secondary mt-1">{c.audience}</p>
-              {c.templateName ? (
-                <p className="text-[11px] text-muted mt-0.5 font-mono">Template: {c.templateName}</p>
-              ) : null}
-              <p className="text-xs text-muted mt-1">
-                Reach {c.reach.toLocaleString('en-IN')} · {c.sentAt}
-              </p>
             </li>
           ))}
         </ul>
       )}
-      {whatsapp.length > 0 ? (
-        <p className="text-[11px] text-muted mt-3 border-t border-line pt-3">
-          {whatsapp.length} WhatsApp campaign{whatsapp.length === 1 ? '' : 's'} on record.
-        </p>
-      ) : null}
     </Card>
   );
 }
 
-function MarketingReviewsCard({
-  reviews,
+function ReactivationCard({
+  lapsed,
+  busyId,
+  notice,
+  error,
+  onSendOne,
+  onSendAll,
 }: {
-  reviews: { name: string; stars: number; text: string; source: string; when: string }[];
+  lapsed: CustomerSummary[];
+  busyId: string | null;
+  notice: string | null;
+  error: string | null;
+  onSendOne: (c: CustomerSummary) => void;
+  onSendAll: () => void;
 }) {
   return (
-    <Card className="p-5">
-      <h2 className="font-semibold text-ink text-[15px] mb-1 flex items-center gap-2">
-        <Star size={16} className="text-amber-400" />
-        Guest reviews
-      </h2>
-      <p className="text-[12px] text-muted mb-4">Salon and visit reviews from your Smart Link app.</p>
-      {reviews.length === 0 ? (
-        <div className="panel-inset text-center py-8 px-4 text-[13px] text-secondary leading-relaxed">
-          Reviews from guests will show here after they rate a visit in the{' '}
-          <Link to="/smart-link" className="text-sky2 font-semibold">
-            Smart Link
-          </Link>
-          .
+    <Card className="p-5 flex flex-col justify-between gap-3 !border-[rgba(var(--accent-rgb),0.28)]">
+      <div>
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 className="font-semibold text-ink text-[15px]">Reactivation list</h2>
+            <p className="text-[12px] text-muted">60+ days since last visit</p>
+          </div>
+          <span
+            className="chip text-[11px] font-semibold tabular-nums"
+            style={{ background: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--sky)' }}
+          >
+            <AnimatedNumber value={lapsed.length} /> guests
+          </span>
+        </div>
+
+        {notice ? <p className="text-[12px] font-semibold text-sky2 mb-2">{notice}</p> : null}
+        {error ? <p className="text-[12px] text-hot mb-2">{error}</p> : null}
+
+        {lapsed.length === 0 ? (
+          <div className="panel-inset text-center py-9 px-4 text-[13px] text-muted">
+            No lapsed guests (60+ days) right now.
+          </div>
+        ) : (
+          <ul className="space-y-2.5 max-h-[250px] overflow-y-auto pr-1">
+            {lapsed.slice(0, 8).map((c) => (
+              <li
+                key={c.id}
+                className="flex items-center gap-2.5 rounded-xl border border-line bg-bg-glass px-2.5 py-2"
+              >
+                <Avatar name={c.name} size={32} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-semibold text-ink truncate">{c.name}</div>
+                  <div className="text-[11px] text-muted truncate">
+                    {c.lastVisitDays}d ago · <span className="font-semibold text-ink">{inr(c.spend)}</span>
+                    {c.favourite && c.favourite !== '—' ? ` · ${c.favourite}` : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="icon-btn shrink-0 text-sky2"
+                  title={`Send WhatsApp to ${c.name}`}
+                  aria-label={`Send WhatsApp to ${c.name}`}
+                  disabled={busyId !== null}
+                  onClick={() => onSendOne(c)}
+                >
+                  <Send size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="btn-primary flex-1 gap-1.5"
+          disabled={lapsed.length === 0 || busyId !== null}
+          onClick={onSendAll}
+        >
+          <Zap size={15} />
+          {busyId === '__all__' ? 'Sending win-back…' : `Win back all ${lapsed.length}`}
+        </button>
+        <Link to="/customers" className="btn-ghost px-3 no-underline">
+          CRM
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
+function RecentCampaignsTable({
+  campaigns,
+  onSelectTemplate,
+}: {
+  campaigns: Camp[];
+  onSelectTemplate: (templateName: string) => void;
+}) {
+  return (
+    <Card padding={false} className="tbl-card overflow-hidden">
+      <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+        <h2 className="font-semibold text-ink text-[15px]">Recent campaigns</h2>
+        <span className="text-[12px] text-muted tabular-nums">
+          <AnimatedNumber value={campaigns.length} /> total
+        </span>
+      </div>
+
+      {campaigns.length === 0 ? (
+        <div className="tbl-empty">
+          <p className="font-semibold text-ink">No campaigns sent yet</p>
+          <p className="text-[13px] text-muted mt-1">
+            Use Campaign builder above to send a test or broadcast.
+          </p>
         </div>
       ) : (
-        <ul className="space-y-3 text-sm max-h-[340px] overflow-y-auto">
-          {reviews.map((r) => (
-            <li key={r.name + r.when} className="panel-inset">
-              <div className="flex justify-between text-ink">
-                <span className="font-semibold">{r.name}</span>
-                <span className="text-amber-400">{'★'.repeat(r.stars)}</span>
-              </div>
-              <p className="text-secondary mt-0.5">{r.text}</p>
-              <p className="text-xs text-muted">
-                {r.source} · {r.when}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <div className="tbl-scroll">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Campaign / Template</th>
+                <th>Channel</th>
+                <th>Audience</th>
+                <th className="text-right">Sent</th>
+                <th>Status</th>
+                <th>Sent at</th>
+                <th className="tbl-th-actions">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {campaigns.map((c) => (
+                <tr key={c.id}>
+                  <td className="font-semibold text-ink">
+                    {c.templateName ? (
+                      <span className="font-mono text-[12.5px]">{c.templateName}</span>
+                    ) : (
+                      `${c.channel} campaign`
+                    )}
+                  </td>
+                  <td>
+                    <span
+                      className="chip text-[11px] inline-flex items-center gap-1"
+                      style={{ background: 'rgba(var(--accent-2-rgb), 0.14)', color: 'var(--violet)' }}
+                    >
+                      <MessageCircle size={11} />
+                      {c.channel}
+                    </span>
+                  </td>
+                  <td className="text-secondary capitalize">{c.audience}</td>
+                  <td className="text-right font-semibold tabular-nums text-ink">
+                    <AnimatedNumber value={c.reach} />
+                  </td>
+                  <td>
+                    <span className="chip-status">{c.status}</span>
+                  </td>
+                  <td className="text-muted text-[12px]">{c.sentAt}</td>
+                  <td className="tbl-td-actions">
+                    {c.templateName ? (
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm gap-1 text-[11px]"
+                        onClick={() => {
+                          onSelectTemplate(c.templateName!);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        <RotateCcw size={12} />
+                        Reuse
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );

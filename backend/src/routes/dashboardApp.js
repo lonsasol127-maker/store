@@ -28,7 +28,8 @@ dashboardApp.get(
       res.status(400).json({ error: { code: 'BRANCH_REQUIRED', message: 'No branch available' } });
       return;
     }
-    res.json(await dashboardService.getDashboardSummary(req.context.orgId, branchId));
+    const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+    res.json(await dashboardService.getDashboardSummary(req.context.orgId, branchId, date));
   }),
 );
 
@@ -45,7 +46,8 @@ dashboardApp.get(
       res.status(400).json({ error: { code: 'BRANCH_REQUIRED', message: 'No branch available' } });
       return;
     }
-    res.json(await dashboardService.getDashboardDetail(req.context.orgId, branchId));
+    const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+    res.json(await dashboardService.getDashboardDetail(req.context.orgId, branchId, date));
   }),
 );
 

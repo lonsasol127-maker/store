@@ -352,7 +352,7 @@ function ThreadListPanel(props: {
                   {th.status === 'resolved' ? 'Done' : 'Open'}
                 </span>
                 {th.unreadCount > 0 ? (
-                  <span className="ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold text-white bg-[#D13095]">
+                  <span className="ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold text-white bg-sky2">
                     {th.unreadCount}
                   </span>
                 ) : null}
@@ -568,7 +568,7 @@ function ChatComposer({
   onQuick: (id: string) => void;
 }) {
   return (
-    <div className="p-3.5 border-t border-line bg-white/80 shrink-0">
+    <div className="p-3.5 border-t border-line bg-bg-glass shrink-0">
       <div className="flex items-center gap-1.5 overflow-x-auto pb-2.5">
         {WA_QUICK_TEMPLATES.map((tp) => (
           <button

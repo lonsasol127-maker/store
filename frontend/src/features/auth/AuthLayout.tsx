@@ -52,7 +52,11 @@ export function AuthLayout({
         <div className="auth-brand-panel-content">
           <p className="auth-brand-eyebrow">AI Salon OS</p>
           <h2 className="auth-brand-headline">
-            Run branches, calendar &amp; POS from one login
+            Run branches,{' '}
+            <span className="bg-gradient-to-r from-[#C084FC] via-[#E0409B] to-[#F59E7A] bg-clip-text text-transparent">
+              calendar &amp; POS
+            </span>{' '}
+            from one login
           </h2>
           <p className="auth-brand-tagline">
             Owners onboard here; managers and stylists sign in after you add them in Staff.

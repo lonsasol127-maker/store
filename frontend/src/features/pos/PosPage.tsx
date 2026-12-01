@@ -15,13 +15,13 @@ import type { GuestCategoryRow } from '@/features/smart-link/guestCategoryTypes'
 import { useEffect, useMemo, useState } from 'react';
 
 const CAT_COLORS: Record<string, string> = {
-  Hair: '#D13095',
-  Skin: '#12A594',
-  Makeup: '#F7BDD9',
-  Nails: '#D13095',
-  Grooming: '#F472B6',
-  Retail: '#D99A00',
-  General: '#D13095',
+  Hair: '#9333EA',
+  Skin: '#A855F7',
+  Makeup: '#E0409B',
+  Nails: '#F59E7A',
+  Grooming: '#C084FC',
+  Retail: '#F59E7A',
+  General: '#A855F7',
 };
 
 type CatalogItem = {
@@ -282,8 +282,8 @@ export function PosPage() {
             {items.map((item) => {
               const color =
                 item.kind === 'product'
-                  ? (CAT_COLORS.Retail ?? '#D99A00')
-                  : (CAT_COLORS[item.category] ?? '#D13095');
+                  ? (CAT_COLORS.Retail ?? '#F59E7A')
+                  : (CAT_COLORS[item.category] ?? '#9333EA');
               const inCart = cart.find((l) => l.id === item.id);
               return (
                 <button
@@ -302,7 +302,7 @@ export function PosPage() {
                         className={`chip text-[10px] !py-0.5 ${item.kind === 'product' ? 'st-confirmed' : ''}`}
                         style={
                           item.kind === 'service'
-                            ? { background: 'rgba(209,48,149,.12)', color: '#be185d' }
+                            ? { background: 'rgba(var(--accent-2-rgb), 0.14)', color: 'var(--violet)' }
                             : undefined
                         }
                       >
@@ -399,7 +399,7 @@ export function PosPage() {
               ))
             ) : (
               <div className="flex flex-col items-center justify-center text-center py-8">
-                <div className="kpi-ic" style={{ '--c': '#D13095' } as React.CSSProperties}>
+                <div className="kpi-ic" style={{ '--c': '#A855F7' } as React.CSSProperties}>
                   <ShoppingCart size={20} />
                 </div>
                 <div className="text-[13px] font-semibold text-ink mt-3">Cart is empty</div>

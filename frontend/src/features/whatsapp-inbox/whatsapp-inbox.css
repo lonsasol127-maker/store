@@ -18,15 +18,29 @@
 }
 
 .wa-bubble-out {
-  background: linear-gradient(135deg, #dff4ff, #eef9f6);
-  border: 1px solid rgba(53, 152, 203, 0.2);
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.14), rgba(224, 64, 155, 0.14));
+  border: 1px solid rgba(168, 85, 247, 0.28);
 }
 
 .wa-bubble-in {
-  background: #fff;
-  border: 1px solid rgba(18, 21, 34, 0.07);
+  background: var(--bg-glass-strong);
+  border: 1px solid var(--line);
 }
 
 .wa-msgs-pane {
-  background: linear-gradient(180deg, #f7f9fc, #f1f5fa);
+  background: linear-gradient(180deg, rgba(248, 244, 253, 0.92), rgba(253, 242, 248, 0.92));
+}
+
+[data-theme='dark'] .wa-bubble-out {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.22), rgba(224, 64, 155, 0.22));
+  border-color: rgba(224, 64, 155, 0.34);
+}
+
+[data-theme='dark'] .wa-bubble-in {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+[data-theme='dark'] .wa-msgs-pane {
+  background: linear-gradient(180deg, rgba(21, 12, 40, 0.58), rgba(46, 12, 50, 0.56));
 }

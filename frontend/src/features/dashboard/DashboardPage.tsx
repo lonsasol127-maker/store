@@ -14,12 +14,16 @@ import { inr, fmtTime } from '@/lib/format';
 import {
   ArrowUpRight,
   CalendarCheck,
+  CalendarDays,
   CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
   IndianRupee,
   ReceiptIndianRupee,
   UserRoundPlus,
   UserRoundX,
 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DashBusinessAdvisor } from '@/features/dashboard/DashBusinessAdvisor';
 import {
@@ -94,16 +98,16 @@ const EMPTY_CHARTS: DashboardCharts = {
 };
 
 const STYLIST_RANK_STYLES = [
-  { avatar: '#4B138E', bar: 'linear-gradient(90deg, #4b138e 0%, #d13095 100%)' },
-  { avatar: '#9D174D', bar: 'linear-gradient(90deg, #d13095 0%, #f472b6 100%)' },
-  { avatar: '#831843', bar: 'linear-gradient(90deg, #f472b6 0%, #f7bdd9 100%)' },
-  { avatar: '#701A75', bar: 'linear-gradient(90deg, #e879a9 0%, #fbcfe8 100%)' },
-  { avatar: '#6E5D82', bar: 'linear-gradient(90deg, #f9a8d4 0%, #fce7f3 100%)' },
+  { avatar: '#9333EA', bar: 'linear-gradient(90deg, #9333EA 0%, #E0409B 100%)' },
+  { avatar: '#A855F7', bar: 'linear-gradient(90deg, #A855F7 0%, #E0409B 100%)' },
+  { avatar: '#E0409B', bar: 'linear-gradient(90deg, #E0409B 0%, #F59E7A 100%)' },
+  { avatar: '#F59E7A', bar: 'linear-gradient(90deg, #A855F7 0%, #F59E7A 100%)' },
+  { avatar: '#94A3B8', bar: 'linear-gradient(90deg, rgba(168,85,247,0.45) 0%, rgba(224,64,155,0.2) 100%)' },
 ] as const;
 
 function DashBar({
   pct,
-  color = '#D13095',
+  color = '#E0409B',
   height = 6,
   fill,
 }: {
@@ -121,21 +125,55 @@ function DashBar({
   );
 }
 
+function localIsoDate(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function shiftIsoDate(iso: string, deltaDays: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  dt.setDate(dt.getDate() + deltaDays);
+  return localIsoDate(dt);
+}
+
+function parseLocalIsoDate(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
 export function DashboardPage() {
   const { session } = useAuth();
   const { resolved } = useTheme();
   const isDark = resolved === 'dark';
   const { ready, branchId } = useTenant();
-  const path = branchId ? `dashboard/detail?branchId=${encodeURIComponent(branchId)}` : '';
-  const { data, loading, error } = useFetch<DashboardDetail>(path, [ready, branchId]);
+  const todayIso = localIsoDate();
+  const [selectedDate, setSelectedDate] = useState(todayIso);
+  const dateInputRef = useRef<HTMLInputElement>(null);
+
+  const isToday = selectedDate === todayIso;
+  const path = branchId
+    ? `dashboard/detail?branchId=${encodeURIComponent(branchId)}&date=${encodeURIComponent(selectedDate)}`
+    : '';
+  const { data, loading, error } = useFetch<DashboardDetail>(path, [ready, branchId, selectedDate]);
 
   const firstName = displayName(session?.user.user_metadata, session?.user.email ?? null);
-  const today = new Date().toLocaleDateString('en-IN', {
+  const displayDateObj = parseLocalIsoDate(selectedDate);
+  const formattedDate = displayDateObj.toLocaleDateString('en-IN', {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
+  const shortDateLabel = isToday
+    ? 'Today'
+    : displayDateObj.toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
 
   if (loading) {
     return (
@@ -167,11 +205,54 @@ export function DashboardPage() {
         subtitle={
           <>
             <span className="text-ink font-medium">{data.branch.name}</span>
-            <span className="text-muted"> · {today} · IST</span>
+            <span className="text-muted"> · {formattedDate} · IST</span>
           </>
         }
         actions={
           <>
+            <div className="inline-flex items-center rounded-xl border border-line bg-bg-glass p-0.5 gap-0.5">
+              <button
+                type="button"
+                className="icon-btn !h-8 !w-8"
+                title="Previous day"
+                aria-label="Previous day"
+                onClick={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <div className="relative inline-flex items-center h-8 px-2.5 rounded-lg text-[12.5px] font-semibold text-ink gap-1.5 hover:bg-bg-glass cursor-pointer select-none">
+                <CalendarDays size={14} className="text-sky2 shrink-0" />
+                <span className="tabular-nums">{shortDateLabel}</span>
+                <input
+                  ref={dateInputRef}
+                  type="date"
+                  aria-label="Select dashboard date"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  value={selectedDate}
+                  onChange={(e) => {
+                    if (e.target.value) setSelectedDate(e.target.value);
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                className="icon-btn !h-8 !w-8"
+                title="Next day"
+                aria-label="Next day"
+                onClick={() => setSelectedDate((d) => shiftIsoDate(d, 1))}
+              >
+                <ChevronRight size={15} />
+              </button>
+              {!isToday ? (
+                <button
+                  type="button"
+                  className="btn-ghost !h-8 !border-0 !px-2 text-[11.5px] text-sky2 font-semibold"
+                  onClick={() => setSelectedDate(todayIso)}
+                >
+                  Today
+                </button>
+              ) : null}
+            </div>
             <Link to="/pos" className="btn-ghost no-underline">
               <ReceiptIndianRupee size={16} />
               New bill
@@ -184,10 +265,12 @@ export function DashboardPage() {
         }
       />
 
-      <div className="dash-kpi-grid grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-5 stagger">
+      <div className="dash-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 stagger">
         <KpiCard
-          label="Today's revenue"
+          label={isToday ? "Today's revenue" : 'Day revenue'}
           value={inr(data.summary.revenueToday)}
+          numericValue={data.summary.revenueToday}
+          formatValue={(n) => inr(Math.round(n))}
           icon={IndianRupee}
           tint="revenue"
           color={kpiAccentFor('revenue', isDark)}
@@ -196,6 +279,8 @@ export function DashboardPage() {
         <KpiCard
           label="Appointments"
           value={String(data.summary.bookingsToday)}
+          numericValue={data.summary.bookingsToday}
+          formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
           icon={CalendarCheck}
           tint="bookings"
           color={kpiAccentFor('bookings', isDark)}
@@ -204,6 +289,8 @@ export function DashboardPage() {
         <KpiCard
           label="No-show rate"
           value={`${data.summary.noShowRate}%`}
+          numericValue={data.summary.noShowRate}
+          formatValue={(n) => `${Math.round(n * 10) / 10}%`}
           icon={UserRoundX}
           tint="noShow"
           color={kpiAccentFor('noShow', isDark)}
@@ -213,6 +300,8 @@ export function DashboardPage() {
         <KpiCard
           label="New customers"
           value={String(data.summary.newCustomers)}
+          numericValue={data.summary.newCustomers}
+          formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
           icon={UserRoundPlus}
           tint="customers"
           color={kpiAccentFor('customers', isDark)}
@@ -233,7 +322,7 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4 stagger">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-4 stagger">
         <StatusDonutChart slices={charts.statusBreakdown} />
         <HourlyActivityChart points={charts.revenueByHour} />
         <TopServicesChart rows={charts.topServices} />
@@ -255,7 +344,7 @@ export function DashboardPage() {
                     </span>
                     <span className="dash-branch-amt tabular-nums">{inr(b.revenueToday)}</span>
                   </div>
-                  <DashBar pct={pct} color={active ? '#D13095' : '#F9A8D4'} />
+                  <DashBar pct={pct} color={active ? '#E0409B' : 'var(--line-strong)'} />
                 </li>
               );
             })}

@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type CSSProperties } from 'react';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { Card } from '@/components/Card';
 import { CardHeader } from '@/components/CardHeader';
 import { inr } from '@/lib/format';
@@ -29,11 +30,11 @@ export type TopServiceRow = {
 };
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
-  IN_PROGRESS: { label: 'In chair', color: '#D13095' },
-  COMPLETED: { label: 'Completed', color: '#12A594' },
-  SCHEDULED: { label: 'Scheduled', color: '#F472B6' },
-  NO_SHOW: { label: 'No-show', color: '#BE185D' },
-  CANCELLED: { label: 'Cancelled', color: '#6E5D82' },
+  IN_PROGRESS: { label: 'In chair', color: '#9333EA' },
+  COMPLETED: { label: 'Completed', color: '#A855F7' },
+  SCHEDULED: { label: 'Scheduled', color: '#E0409B' },
+  NO_SHOW: { label: 'No-show', color: '#F59E7A' },
+  CANCELLED: { label: 'Cancelled', color: '#64748B' },
 };
 
 function statusLabel(status: string) {
@@ -134,7 +135,9 @@ export function RevenueTrendChart({ points }: { points: RevenueTrendPoint[] }) {
       <div className="dash-revenue-head">
         <div>
           <div className="dash-revenue-eyebrow">Revenue</div>
-          <div className="dash-revenue-total tabular-nums">{inr(totalRev)}</div>
+          <div className="dash-revenue-total tabular-nums">
+            <AnimatedNumber value={totalRev} format={(n) => inr(Math.round(n))} />
+          </div>
           <div className={`dash-revenue-delta ${changeUp ? 'is-up' : 'is-down'}`}>
             {changeUp ? '+' : ''}
             {changePct}% vs prior days
