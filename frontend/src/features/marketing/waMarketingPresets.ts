@@ -28,7 +28,7 @@ export const CORE_SALON_TEMPLATES: CoreSalonTemplateDef[] = [
     label: 'Booking confirmation',
     description: 'Sent automatically when an appointment is booked.',
     body:
-      'Hi {{1}}, your {{2}} at {{4}} is confirmed for {{3}}.\n\nView your visit or book again on our Smart Link: {{5}}.',
+      'Hi {{1}}, your {{2}} appointment at {{4}} is confirmed for {{3}}.\n\nView or manage your booking details: {{5}}.',
     bodyExamples: [
       'Priya',
       'Haircut & Styling',
@@ -44,7 +44,7 @@ export const CORE_SALON_TEMPLATES: CoreSalonTemplateDef[] = [
     label: 'Appointment reminder',
     description: 'Sent day-before and ~1 hour before scheduled visits.',
     body:
-      'Hi {{1}}, reminder: your {{2}} at {{4}} is scheduled for {{3}}.\n\nManage your visit or book another slot: {{5}}.',
+      'Hi {{1}}, this is a reminder for your {{2}} appointment at {{4}} on {{3}}.\n\nView or reschedule your booking: {{5}}.',
     bodyExamples: [
       'Priya',
       'Haircut & Styling',
@@ -60,10 +60,10 @@ export const CORE_SALON_TEMPLATES: CoreSalonTemplateDef[] = [
     label: 'Marketing — Book appointment',
     description: 'Promotional broadcast inviting guests to book via Smart Link.',
     body:
-      'Hi {{1}} 👋\n\n{{2}}\n\nTap our Smart Link above to log in with your mobile and book your slot in seconds.',
+      'Hi {{1}} ✨\n\nWe have a special salon offer for you: {{2}}\n\nTreat yourself and reserve your next appointment online. Reply STOP to opt out.',
     bodyExamples: [
       'Priya',
-      'Treat yourself at Your Salon! Book your next hair, skin, or spa session in seconds: https://www.lonsa.in/s/your-salon',
+      '20% off hair & skin services this week at Your Salon — book your slot: https://www.lonsa.in/s/your-salon',
     ],
   },
 ];
@@ -74,18 +74,18 @@ export const SALON_BOOKING_MARKETING_STARTERS: MarketingCopyStarter[] = [
     id: 'book-visit',
     label: 'Book next visit',
     buildOffer: (salonName, guestUrl) =>
-      `Ready for a fresh look at ${salonName}? Pick your service & favourite stylist and book your slot in 1 tap: ${guestUrl}`,
+      `Enjoy priority booking for your next hair, skin, or spa session at ${salonName}. Reserve your slot: ${guestUrl}`,
   },
   {
     id: 'win-back',
     label: 'We miss you (Win-back)',
     buildOffer: (salonName, guestUrl) =>
-      `We miss seeing you at ${salonName}! Enjoy 15% off your return visit this week — book your slot here: ${guestUrl}`,
+      `15% off your return visit this week at ${salonName}! Book your slot here: ${guestUrl}`,
   },
   {
     id: 'special-offer',
     label: '20% off salon offer',
     buildOffer: (salonName, guestUrl) =>
-      `Special salon offer at ${salonName}: 20% off selected hair & skin services this week! Reserve your slot now: ${guestUrl}`,
+      `20% off selected hair & skin services this week at ${salonName}! Reserve your chair now: ${guestUrl}`,
   },
 ];

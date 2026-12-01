@@ -62,10 +62,10 @@ export async function sendInboxReply(orgId, { waId, text, contactName, phoneDisp
   }
 
   if (ready) {
-    const existing = (await whatsappInboxModel.listThreads(orgId))?.find((t) => t.waId === e164);
+    const existing = await whatsappInboxModel.getThread(orgId, e164);
     await whatsappInboxModel.upsertThread(orgId, {
       waId: e164,
-      contactName: contactName || existing?.contactName || e164,
+      contactName: contactName || existing?.contactName || `+${e164}`,
       phone: phoneDisplay || existing?.phone || `+${e164}`,
       lastMessage: text.trim(),
       lastMessageAt: now,
@@ -86,6 +86,42 @@ export async function sendInboxReply(orgId, { waId, text, contactName, phoneDisp
   return { ok: true, dryRun: cfg.dryRun, message: { body: text.trim() } };
 }
 
+/** Mirror outbound template sends (Marketing broadcasts, tests, confirmations, reminders) into the Inbox. */
+export async function recordOutboundTemplateMessage(
+  orgId,
+  { to, name, templateName, renderedBody, providerMessageId },
+) {
+  const e164 = toWhatsAppE164(to);
+  if (!e164) return null;
+
+  const ready = await whatsappInboxModel.inboxTableReady();
+  if (!ready) return null;
+
+  const now = Date.now();
+  const existing = await whatsappInboxModel.getThread(orgId, e164);
+  const body = String(renderedBody ?? '').trim() || `Template: ${templateName}`;
+  const preview = body.split('\n')[0].slice(0, 120);
+
+  await whatsappInboxModel.upsertThread(orgId, {
+    waId: e164,
+    contactName: (name && name !== 'Test' ? name : '') || existing?.contactName || `+${e164}`,
+    phone: existing?.phone || `+${e164}`,
+    lastMessage: preview,
+    lastMessageAt: now,
+    lastInboundAt: existing?.lastInboundAt,
+    unreadCount: existing?.unreadCount ?? 0,
+    status: existing?.status ?? 'open',
+  });
+
+  return whatsappInboxModel.insertMessage(orgId, e164, {
+    direction: 'outbound',
+    type: 'template',
+    body,
+    status: 'sent',
+    providerMessageId: providerMessageId ?? null,
+  });
+}
+
 export async function recordInboundMessage(orgId, { from, name, text, messageId }) {
   const e164 = toWhatsAppE164(from);
   if (!e164 || !text) return null;
@@ -93,13 +129,17 @@ export async function recordInboundMessage(orgId, { from, name, text, messageId 
   const ready = await whatsappInboxModel.inboxTableReady();
   if (!ready) return null;
 
+  if (messageId && (await whatsappInboxModel.hasProviderMessage(orgId, messageId))) {
+    return null;
+  }
+
   const now = Date.now();
-  const existing = (await whatsappInboxModel.listThreads(orgId))?.find((t) => t.waId === e164);
+  const existing = await whatsappInboxModel.getThread(orgId, e164);
   const unread = (existing?.unreadCount ?? 0) + 1;
 
   await whatsappInboxModel.upsertThread(orgId, {
     waId: e164,
-    contactName: name || existing?.contactName || e164,
+    contactName: name || existing?.contactName || `+${e164}`,
     phone: existing?.phone || `+${e164}`,
     lastMessage: text,
     lastMessageAt: now,
@@ -164,38 +204,46 @@ async function resolveOrgIdFromWebhook(value) {
 
 /** Map Meta webhook inbound to org via phone_number_id (settings.whatsapp) or single-org fallback. */
 export async function handleInboundWebhook(body) {
-  const value = body?.entry?.[0]?.changes?.[0]?.value;
-  const messages = value?.messages;
-  if (!Array.isArray(messages) || !messages.length) return { stored: 0 };
-
-  const orgId = await resolveOrgIdFromWebhook(value);
-  if (!orgId) {
-    console.warn(
-      '[whatsapp-webhook] inbound ignored — no salon matched phone_number_id',
-      value?.metadata?.phone_number_id,
-    );
-    return { stored: 0, reason: 'org_not_found' };
-  }
-
-  const ready = await whatsappInboxModel.inboxTableReady();
-  if (!ready) {
-    console.warn('[whatsapp-webhook] inbox tables missing — run supabase migration 023_whatsapp_inbox.sql');
-    return { stored: 0, reason: 'migration_required' };
-  }
-
+  const entries = Array.isArray(body?.entry) ? body.entry : [];
   let stored = 0;
-  for (const m of messages) {
-    const from = m.from;
-    const text = inboundBodyFromMetaMessage(m);
-    if (!text) continue;
-    await recordInboundMessage(orgId, {
-      from,
-      name: contactNameForWaId(value, from),
-      text,
-      messageId: m.id,
-    });
-    stored += 1;
+
+  for (const entry of entries) {
+    const changes = Array.isArray(entry?.changes) ? entry.changes : [];
+    for (const change of changes) {
+      const value = change?.value;
+      const messages = value?.messages;
+      if (!Array.isArray(messages) || !messages.length) continue;
+
+      const orgId = await resolveOrgIdFromWebhook(value);
+      if (!orgId) {
+        console.warn(
+          '[whatsapp-webhook] inbound ignored — no salon matched phone_number_id',
+          value?.metadata?.phone_number_id,
+        );
+        continue;
+      }
+
+      const ready = await whatsappInboxModel.inboxTableReady();
+      if (!ready) {
+        console.warn('[whatsapp-webhook] inbox tables missing — run supabase migration 023_whatsapp_inbox.sql');
+        continue;
+      }
+
+      for (const m of messages) {
+        const from = m.from;
+        const text = inboundBodyFromMetaMessage(m);
+        if (!text) continue;
+        const saved = await recordInboundMessage(orgId, {
+          from,
+          name: contactNameForWaId(value, from),
+          text,
+          messageId: m.id,
+        });
+        if (saved) stored += 1;
+      }
+    }
   }
+
   return { stored };
 }
 

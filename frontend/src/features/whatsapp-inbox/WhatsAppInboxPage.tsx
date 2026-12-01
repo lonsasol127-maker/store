@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Plus,
   ReceiptIndianRupee,
+  RefreshCw,
   Search,
   Send,
   Settings2,
@@ -67,6 +68,15 @@ export function WhatsAppInboxPage() {
     setActiveId('');
     void loadFromApi();
   }, [orgKey, loadFromApi]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadFromApi();
+      }
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [loadFromApi]);
 
   const active = useMemo(
     () => threads.find((t) => t.id === activeId) ?? threads[0] ?? null,
@@ -193,6 +203,10 @@ export function WhatsAppInboxPage() {
             <span className={`chip-status ${metaLive ? '' : '!bg-amber-50 !text-amber-800'}`}>
               {metaLive ? 'WhatsApp on' : 'Setup required'}
             </span>
+            <button type="button" className="btn-ghost !h-9 text-sm gap-1" onClick={() => void loadFromApi()}>
+              <RefreshCw size={15} />
+              Refresh
+            </button>
             <button type="button" className="btn-ghost !h-9 text-sm gap-1" onClick={() => setShowGuide(true)}>
               <BookOpen size={16} />
               How to send messages
@@ -525,6 +539,8 @@ function MessageList({
               {new Date(m.timestamp).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
               {m.direction === 'outbound' && m.status === 'read' ? (
                 <span className="text-sky2 font-bold ml-1">✓✓</span>
+              ) : m.direction === 'outbound' && m.status === 'delivered' ? (
+                <span className="text-muted font-bold ml-1">✓✓</span>
               ) : null}
             </div>
           </div>

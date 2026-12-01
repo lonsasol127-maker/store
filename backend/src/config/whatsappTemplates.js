@@ -9,7 +9,7 @@ export function buildCoreSalonTemplates({ salonName = 'Glow Salon', guestUrl = '
       label: 'Booking confirmation',
       description: 'Sent automatically when an appointment is booked.',
       body:
-        'Hi {{1}}, your {{2}} at {{4}} is confirmed for {{3}}.\n\nView your visit or book again on our Smart Link: {{5}}.',
+        'Hi {{1}}, your {{2}} appointment at {{4}} is confirmed for {{3}}.\n\nView or manage your booking details: {{5}}.',
       bodyExamples: ['Priya', 'Haircut & Styling', 'Tue, 2 Dec, 4:00 PM', salonName, guestUrl],
     },
     {
@@ -17,9 +17,9 @@ export function buildCoreSalonTemplates({ salonName = 'Glow Salon', guestUrl = '
       name: 'appointment_reminder',
       category: 'UTILITY',
       label: 'Appointment reminder',
-      description: 'Sent day-before and ~1 hour before scheduled appointments.',
+      description: 'Sent day-before and ~1 hour before scheduled visits.',
       body:
-        'Hi {{1}}, reminder: your {{2}} at {{4}} is scheduled for {{3}}.\n\nManage your visit or book another slot: {{5}}.',
+        'Hi {{1}}, this is a reminder for your {{2}} appointment at {{4}} on {{3}}.\n\nView or reschedule your booking: {{5}}.',
       bodyExamples: ['Priya', 'Haircut & Styling', 'Tue, 2 Dec, 4:00 PM', salonName, guestUrl],
     },
     {
@@ -27,12 +27,12 @@ export function buildCoreSalonTemplates({ salonName = 'Glow Salon', guestUrl = '
       name: 'salon_marketing',
       category: 'MARKETING',
       label: 'Marketing — Book appointment',
-      description: 'Promotional broadcast inviting guests to book a slot via Smart Link.',
+      description: 'Promotional broadcast inviting guests to book via Smart Link.',
       body:
-        'Hi {{1}} 👋\n\n{{2}}\n\nTap our Smart Link above to log in with your mobile and book your slot in seconds.',
+        'Hi {{1}} ✨\n\nWe have a special salon offer for you: {{2}}\n\nTreat yourself and reserve your next appointment online. Reply STOP to opt out.',
       bodyExamples: [
         'Priya',
-        `Treat yourself at ${salonName}! Book your next hair, skin, or spa session in seconds: ${guestUrl}`,
+        `20% off hair & skin services this week at ${salonName} — book your slot: ${guestUrl}`,
       ],
     },
   ];

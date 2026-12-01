@@ -83,7 +83,7 @@ export function WhatsAppTemplateManager({
   const [newLanguage, setNewLanguage] = useState('en');
   const [newHeader, setNewHeader] = useState('');
   const [newBody, setNewBody] = useState(
-    `Hi {{1}} 👋\n\n{{2}}\n\nBook your slot anytime at ${orgName || 'our salon'} on Smart Link.`,
+    `Hi {{1}} ✨\n\nWe have a special salon offer at ${orgName || 'our salon'}: {{2}}\n\nTreat yourself and reserve your next appointment online. Reply STOP to opt out.`,
   );
   const [newFooter, setNewFooter] = useState('');
   const [includeButton, setIncludeButton] = useState(true);
@@ -183,6 +183,61 @@ export function WhatsAppTemplateManager({
         ? `Dry run: removed "${tpl.name}" locally.`
         : `Deleted template "${tpl.name}" from Meta WABA.`,
     );
+    onRefresh();
+  }
+
+  async function replaceRejectedCore(tpl: MetaTemplateItem, core: (typeof CORE_SALON_TEMPLATES)[number]) {
+    setBusy(true);
+    setErrMsg(null);
+    setNotice(null);
+
+    const delParams = new URLSearchParams({ name: tpl.name });
+    if (tpl.id && !tpl.id.startsWith('dry_')) delParams.set('hsmId', tpl.id);
+    await apiFetch(`/whatsapp/templates?${delParams.toString()}`, { method: 'DELETE' }).catch(() => null);
+
+    // Try updated wording with original name first; if Meta enforces 4-week deleted-name lock, create a clean _v2 name.
+    const candidates = [core.name, `${core.name}_v2`, `${core.name}_v3`].filter(
+      (n) => !templates.some((existing) => existing.name === n && existing.status !== 'REJECTED'),
+    );
+
+    let createdName: string | null = null;
+    let lastError = 'Could not recreate template.';
+
+    for (const candidateName of candidates) {
+      const res = await apiFetch('/whatsapp/templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: candidateName,
+          category: core.category,
+          language: tpl.language || 'en',
+          body: core.body,
+          bodyExamples: core.bodyExamples.map((v) =>
+            v.replace('Your Salon', orgName || 'Your Salon').replace('https://www.lonsa.in/s/your-salon', guestUrl),
+          ),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        createdName = json.name ?? candidateName;
+        break;
+      }
+      lastError = json?.error?.message ?? lastError;
+    }
+
+    if (!createdName) {
+      setBusy(false);
+      setErrMsg(lastError);
+      onRefresh();
+      return;
+    }
+
+    await apiFetch('/whatsapp/templates/assignments', {
+      method: 'PATCH',
+      body: JSON.stringify({ [core.key]: createdName }),
+    });
+    setBusy(false);
+    setNotice(`Created updated template "${createdName}" and assigned it to ${core.label}.`);
+    onPickForSend({ name: createdName, category: core.category });
     onRefresh();
   }
 
@@ -440,6 +495,9 @@ export function WhatsAppTemplateManager({
               const body = templateBodyPreview(t);
               const cat = t.category === 'MARKETING' ? 'MARKETING' : 'UTILITY';
               const isCore = CORE_SALON_TEMPLATES.some((c) => c.name === t.name);
+              const matchedCore = CORE_SALON_TEMPLATES.find(
+                (c) => t.name === c.name || t.name.startsWith(`${c.name}_v`),
+              );
               const isHelloWorld = t.name === 'hello_world';
               const hasRealRejection =
                 Boolean(t.rejected_reason) && String(t.rejected_reason).toUpperCase() !== 'NONE';
@@ -469,18 +527,35 @@ export function WhatsAppTemplateManager({
                       </p>
                     ) : null}
                     {hasRealRejection ? (
-                      <p className="text-[10px] text-hot mt-1">Rejected: {t.rejected_reason}</p>
+                      <p className="text-[10px] text-hot mt-1">
+                        Rejected: {t.rejected_reason}
+                        {t.rejected_reason === 'INCORRECT_CATEGORY'
+                          ? ' — Meta rejected the category wording. Click Fix & recreate below.'
+                          : ''}
+                      </p>
                     ) : null}
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-line/60">
-                    <button
-                      type="button"
-                      className="text-[10.5px] text-sky2 font-semibold inline-flex items-center gap-1 hover:underline"
-                      onClick={() => onPickForSend({ name: t.name, category: cat })}
-                    >
-                      <CheckCircle2 size={12} />
-                      Use for send
-                    </button>
+                    {t.status === 'REJECTED' && matchedCore ? (
+                      <button
+                        type="button"
+                        className="text-[10.5px] text-sky2 font-semibold inline-flex items-center gap-1 hover:underline"
+                        onClick={() => void replaceRejectedCore(t, matchedCore)}
+                        disabled={busy}
+                      >
+                        <Sparkles size={12} />
+                        Fix &amp; recreate
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-[10.5px] text-sky2 font-semibold inline-flex items-center gap-1 hover:underline"
+                        onClick={() => onPickForSend({ name: t.name, category: cat })}
+                      >
+                        <CheckCircle2 size={12} />
+                        Use for send
+                      </button>
+                    )}
                     {confirmDelete === key ? (
                       <div className="flex items-center gap-1.5">
                         <button

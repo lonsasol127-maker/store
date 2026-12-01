@@ -54,6 +54,20 @@ export async function listThreads(orgId) {
   return (data ?? []).map(mapThread);
 }
 
+export async function getThread(orgId, waId) {
+  const { data, error } = await sb()
+    .from('whatsapp_inbox_thread')
+    .select('*')
+    .eq('org_id', orgId)
+    .eq('wa_id', waId)
+    .maybeSingle();
+  if (error) {
+    if (isMissingTable(error)) return null;
+    throw error;
+  }
+  return data ? mapThread(data) : null;
+}
+
 export async function listMessages(orgId, waId) {
   const { data, error } = await sb()
     .from('whatsapp_inbox_message')
@@ -66,6 +80,19 @@ export async function listMessages(orgId, waId) {
     throw error;
   }
   return (data ?? []).map(mapMessage);
+}
+
+export async function hasProviderMessage(orgId, providerMessageId) {
+  if (!providerMessageId) return false;
+  const { data, error } = await sb()
+    .from('whatsapp_inbox_message')
+    .select('id')
+    .eq('org_id', orgId)
+    .eq('provider_message_id', providerMessageId)
+    .limit(1)
+    .maybeSingle();
+  if (error) return false;
+  return Boolean(data?.id);
 }
 
 export async function upsertThread(orgId, patch) {
@@ -82,9 +109,11 @@ export async function upsertThread(orgId, patch) {
     unread_count: patch.unreadCount ?? 0,
     last_message: patch.lastMessage ?? null,
     last_message_at: patch.lastMessageAt ? new Date(patch.lastMessageAt).toISOString() : null,
-    last_inbound_at: patch.lastInboundAt ? new Date(patch.lastInboundAt).toISOString() : null,
     updated_at: new Date().toISOString(),
   };
+  if (patch.lastInboundAt != null) {
+    row.last_inbound_at = new Date(patch.lastInboundAt).toISOString();
+  }
   const { error } = await sb().from('whatsapp_inbox_thread').upsert(row, { onConflict: 'org_id,wa_id' });
   if (error) throw error;
 }
@@ -105,6 +134,15 @@ export async function insertMessage(orgId, waId, msg) {
     .single();
   if (error) throw error;
   return mapMessage(data);
+}
+
+export async function updateMessageStatusByProviderId(providerMessageId, status) {
+  if (!providerMessageId) return;
+  const { error } = await sb()
+    .from('whatsapp_inbox_message')
+    .update({ delivery_status: status })
+    .eq('provider_message_id', providerMessageId);
+  if (error && !isMissingTable(error)) throw error;
 }
 
 export async function patchThread(orgId, waId, patch) {

@@ -180,6 +180,7 @@ function inspectTemplateComponents(tpl) {
     bodyParamCount: varIndices.length,
     headerFormat,
     language: tpl?.language || null,
+    bodyText: body?.text ?? '',
   };
 }
 
@@ -201,12 +202,14 @@ async function resolveTemplateShape(cfg, templateName, category) {
       bodyParamCount: extractTemplateVarIndices(fallback.body).length,
       headerFormat: 'NONE',
       language: null,
+      bodyText: fallback.body,
     };
   }
   return {
     bodyParamCount: category === 'MARKETING' ? 2 : 5,
     headerFormat: 'NONE',
     language: null,
+    bodyText: '',
   };
 }
 
@@ -225,9 +228,27 @@ function fitBodyParams({ bodyParamCount, customerName, offerText, salonName, gue
   return padded;
 }
 
+function renderTemplateInboxBody(templateName, bodyParams = [], templateText = '') {
+  const params = Array.isArray(bodyParams) ? bodyParams : [];
+  if (templateText) {
+    return templateText.replace(/\{\{(\d+)\}\}/g, (_m, n) => {
+      const val = params[Number(n) - 1];
+      return val !== undefined && String(val).trim() ? String(val) : `{{${n}}}`;
+    });
+  }
+  const core = buildCoreSalonTemplates().find((t) => t.name === templateName);
+  if (core?.body) {
+    return core.body.replace(/\{\{(\d+)\}\}/g, (_m, n) => {
+      const val = params[Number(n) - 1];
+      return val !== undefined && String(val).trim() ? String(val) : `{{${n}}}`;
+    });
+  }
+  return params.length ? `[${templateName}] ${params.join(' · ')}` : `[Template: ${templateName}]`;
+}
+
 /**
  * @param {string} orgId
- * @param {{ to: string, name?: string, templateName: string, category: string, language?: string, bodyParams?: string[], headerParams?: string[], headerImageUrl?: string, appointmentId?: string, campaignId?: string }} opts
+ * @param {{ to: string, name?: string, templateName: string, category: string, language?: string, bodyParams?: string[], headerParams?: string[], headerImageUrl?: string, renderedBody?: string, appointmentId?: string, campaignId?: string }} opts
  */
 export async function sendOneTemplate(orgId, opts) {
   const e164 = toWhatsAppE164(opts.to);
@@ -276,6 +297,20 @@ export async function sendOneTemplate(orgId, opts) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', logRow.id);
+
+    try {
+      const { recordOutboundTemplateMessage } = await import('./whatsappInboxService.js');
+      await recordOutboundTemplateMessage(orgId, {
+        to: e164,
+        name: opts.name,
+        templateName: opts.templateName,
+        renderedBody:
+          opts.renderedBody || renderTemplateInboxBody(opts.templateName, opts.bodyParams),
+        providerMessageId: result.messageId,
+      });
+    } catch {
+      /* never fail a send if inbox mirroring fails */
+    }
 
     return { ok: true, dryRun: result.dryRun, messageId: result.messageId, logId: logRow.id };
   } catch (e) {
@@ -433,6 +468,7 @@ export async function broadcastTemplate(orgId, payload) {
         language,
         bodyParams,
         headerImageUrl,
+        renderedBody: renderTemplateInboxBody(templateName, bodyParams, shape.bodyText),
         campaignId: campaign.id,
       });
       results.sent += 1;
@@ -489,6 +525,7 @@ export async function sendTestMessage(
     language: language || shape.language || cfg.defaultLanguage,
     bodyParams: params,
     headerImageUrl: String(headerImageUrl ?? '').trim() || undefined,
+    renderedBody: renderTemplateInboxBody(name, params, shape.bodyText),
   });
 }
 
@@ -588,23 +625,29 @@ export async function saveOrgWhatsAppIntegration(orgId, body) {
 
 export async function handleWebhookStatusUpdate(body) {
   const { handleInboundWebhook } = await import('./whatsappInboxService.js');
+  const { updateMessageStatusByProviderId } = await import('../models/whatsappInboxModel.js');
   await handleInboundWebhook(body);
 
-  const entry = body?.entry?.[0];
-  const change = entry?.changes?.[0];
-  const value = change?.value;
-  const statuses = value?.statuses;
-  if (!Array.isArray(statuses)) return { updated: 0 };
-
+  const entries = Array.isArray(body?.entry) ? body.entry : [];
   let updated = 0;
-  for (const st of statuses) {
-    const id = st.id;
-    const status = mapDeliveryStatus(st.status);
-    const row = await whatsappMessageModel.updateMessageLogByProviderId(id, {
-      status,
-      payload: { webhook: st },
-    });
-    if (row) updated += 1;
+
+  for (const entry of entries) {
+    const changes = Array.isArray(entry?.changes) ? entry.changes : [];
+    for (const change of changes) {
+      const statuses = change?.value?.statuses;
+      if (!Array.isArray(statuses)) continue;
+
+      for (const st of statuses) {
+        const id = st.id;
+        const status = mapDeliveryStatus(st.status);
+        const row = await whatsappMessageModel.updateMessageLogByProviderId(id, {
+          status,
+          payload: { webhook: st },
+        });
+        await updateMessageStatusByProviderId(id, status.toLowerCase()).catch(() => {});
+        if (row) updated += 1;
+      }
+    }
   }
   return { updated };
 }
