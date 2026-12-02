@@ -52,6 +52,18 @@ whatsappApp.post(
   }),
 );
 
+whatsappApp.post(
+  `${API_PREFIX}/whatsapp/register-phone`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      res.json(await whatsappService.registerOrgWhatsAppPhone(req.context.orgId, req.body ?? {}));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Phone registration failed' } });
+    }
+  }),
+);
+
 whatsappApp.get(
   `${API_PREFIX}/whatsapp/status`,
   asyncHandler(async (req, res) => {
@@ -122,15 +134,19 @@ whatsappApp.post(
   `${API_PREFIX}/whatsapp/inbox/reply`,
   requirePermission('marketing:write'),
   asyncHandler(async (req, res) => {
-    const body = req.body ?? {};
-    res.json(
-      await whatsappInboxService.sendInboxReply(req.context.orgId, {
-        waId: body.waId,
-        text: body.text,
-        contactName: body.contactName,
-        phoneDisplay: body.phoneDisplay,
-      }),
-    );
+    try {
+      const body = req.body ?? {};
+      res.json(
+        await whatsappInboxService.sendInboxReply(req.context.orgId, {
+          waId: body.waId,
+          text: body.text,
+          contactName: body.contactName,
+          phoneDisplay: body.phoneDisplay,
+        }),
+      );
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not send reply' } });
+    }
   }),
 );
 
@@ -138,15 +154,31 @@ whatsappApp.post(
   `${API_PREFIX}/whatsapp/inbox/new`,
   requirePermission('marketing:write'),
   asyncHandler(async (req, res) => {
-    const body = req.body ?? {};
-    res.json(
-      await whatsappInboxService.sendInboxReply(req.context.orgId, {
-        waId: body.phone,
-        text: body.message,
-        contactName: body.name,
-        phoneDisplay: body.phoneDisplay,
-      }),
-    );
+    try {
+      const body = req.body ?? {};
+      res.json(
+        await whatsappInboxService.sendInboxReply(req.context.orgId, {
+          waId: body.phone,
+          text: body.message,
+          contactName: body.name,
+          phoneDisplay: body.phoneDisplay,
+        }),
+      );
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not start WhatsApp chat' } });
+    }
+  }),
+);
+
+whatsappApp.post(
+  `${API_PREFIX}/whatsapp/inbox/template`,
+  requirePermission('marketing:write'),
+  asyncHandler(async (req, res) => {
+    try {
+      res.json(await whatsappService.sendTestMessage(req.context.orgId, req.body ?? {}));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Template send failed' } });
+    }
   }),
 );
 

@@ -1,8 +1,8 @@
 import { LonSaLogo } from '@/components/LonSaLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { LonSaBackground } from '@/layout/LonSaBackground';
 import { Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import './authLanding.css';
 
 export function AuthLayout({
   title,
@@ -22,88 +22,129 @@ export function AuthLayout({
   badge?: string;
 }) {
   const cardClass =
-    formSize === 'tall' ? 'glass-auth-card glass-auth-card--tall' : 'glass-auth-card';
+    formSize === 'tall' ? 'lonsa-auth-card lonsa-auth-card--tall' : 'lonsa-auth-card';
   const defaultBadge = page === 'login' ? 'Workspace sign-in' : 'Owner onboarding';
 
   return (
-    <div className={`auth-shell auth-shell--${page}`}>
-      <LonSaBackground />
+    <div className="lonsa-auth">
+      <div className="lonsa-auth-orb o1" aria-hidden="true" />
+      <div className="lonsa-auth-orb o2" aria-hidden="true" />
+      <div className="lonsa-auth-orb o3" aria-hidden="true" />
 
-      <header className="auth-mobile-bar md:hidden">
-        <Link to="/" className="auth-topbar-brand">
-          <LonSaLogo size="md" />
-          <span className="font-display font-bold text-lg">LonSa</span>
-        </Link>
-        <div className="flex items-center gap-1">
-          <ThemeToggle />
-          <Link to="/" className="auth-topbar-link">
-            Home
+      <header className="lonsa-auth-header">
+        <div className="lonsa-auth-nav">
+          <Link to="/" className="lonsa-auth-brand">
+            <LonSaLogo size="md" />
+            <div className="lonsa-auth-brand-word">
+              <b>LonSa</b>
+              <span className="lonsa-auth-badge">AI Salon OS</span>
+            </div>
           </Link>
+
+          <div className="lonsa-auth-actions">
+            <ThemeToggle />
+            <Link to="/" className="lonsa-auth-nav-link">
+              Home
+            </Link>
+            {page === 'login' ? (
+              <Link to="/request-access" className="lonsa-auth-btn-pk">
+                Request access
+              </Link>
+            ) : (
+              <Link to="/login" className="lonsa-auth-btn-pk">
+                Sign in
+              </Link>
+            )}
+          </div>
         </div>
       </header>
 
-      <aside className="auth-brand-panel">
-        <div className="auth-brand-bar hidden md:flex">
-          <Link to="/" className="auth-brand-logo">
-            <LonSaLogo size="md" variant="on-dark" />
-            <span className="font-display font-bold text-lg text-white">LonSa</span>
-          </Link>
-        </div>
-        <div className="auth-brand-panel-content">
-          <p className="auth-brand-eyebrow">AI Salon OS</p>
-          <h2 className="auth-brand-headline">
-            Run branches,{' '}
-            <span className="bg-gradient-to-r from-[#C084FC] via-[#E0409B] to-[#F59E7A] bg-clip-text text-transparent">
-              calendar &amp; POS
-            </span>{' '}
-            from one login
-          </h2>
-          <p className="auth-brand-tagline">
-            Owners onboard here; managers and stylists sign in after you add them in Staff.
-          </p>
-        </div>
-        <ul className="auth-brand-points hidden md:block">
-          <li>Multi-branch dashboard &amp; calendars</li>
-          <li>POS with GST-ready billing</li>
-          <li>Staff roles, CRM &amp; inventory</li>
-        </ul>
-        <div className="auth-brand-foot">
-          <Sparkles size={16} className="text-sky-2 shrink-0" strokeWidth={1.75} />
-          <span>
-            Built for Indian salons — GST-ready billing &amp; multi-branch CRM &middot;{' '}
-            <Link to="/privacy-policy" className="underline underline-offset-2 hover:opacity-90">
-              Privacy Policy
-            </Link>
+      <main className="lonsa-auth-main">
+        <aside className="lonsa-auth-hero">
+          <span className="lonsa-auth-eyebrow">
+            <span className="lonsa-auth-dot" />
+            AI Salon OS &middot; Multi-Branch Workspace
           </span>
-        </div>
-      </aside>
 
-      <main className="auth-form-col">
-        <header className="auth-form-bar hidden md:flex">
-          <ThemeToggle />
-          <Link to="/" className="auth-topbar-link">
-            Home
-          </Link>
-          {page === 'login' ? (
-            <Link to="/request-access" className="btn-primary no-underline !h-9 !px-4 text-sm">
-              Request access
-            </Link>
-          ) : (
-            <Link to="/login" className="auth-topbar-link">
-              Sign in
-            </Link>
-          )}
-        </header>
+          <h2 className="lonsa-auth-headline">
+            Run branches, calendar &amp; POS from{' '}
+            <span className="lonsa-auth-underline-wrap">
+              one login.
+              <svg className="lonsa-auth-underline-svg" viewBox="0 0 180 18" fill="none" aria-hidden="true">
+                <path
+                  d="M4 13 C56 3, 128 3, 176 11"
+                  stroke="url(#authUGrad)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                />
+                <defs>
+                  <linearGradient id="authUGrad" x1="0" y1="0" x2="180" y2="0" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#D13095" />
+                    <stop offset="1" stopColor="#3598CB" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </span>
+          </h2>
 
-        <div className="auth-form-body">
+          <p className="lonsa-auth-lead">
+            Owners onboard here; managers and stylists sign in after you add them in Staff. Sync GlowO bookings,
+            GST POS, WhatsApp Cloud API, and Rhea AI in one place.
+          </p>
+
+          <div className="lonsa-auth-preview">
+            <div className="lonsa-auth-preview-top">
+              <strong style={{ color: 'var(--tx)' }}>LonSa &middot; Salon Workspace</strong>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#6ee7b7', fontWeight: 700 }}>
+                <span
+                  className="lonsa-auth-dot"
+                  style={{ width: 6, height: 6, background: '#6ee7b7', boxShadow: '0 0 8px #6ee7b7' }}
+                />
+                Live OS
+              </span>
+            </div>
+            <div className="lonsa-auth-kpis">
+              <div className="lonsa-auth-kpi">
+                <small>Customer App</small>
+                <b style={{ color: '#7fd0fa' }}>GlowO</b>
+              </div>
+              <div className="lonsa-auth-kpi">
+                <small>Owner App</small>
+                <b style={{ color: '#ff8fd2' }}>DueñO</b>
+              </div>
+              <div className="lonsa-auth-kpi">
+                <small>AI Frontdesk</small>
+                <b style={{ color: '#ffbe85' }}>Rhea AI</b>
+              </div>
+            </div>
+            <div className="lonsa-auth-pills">
+              <span className="lonsa-auth-pill">Multi-branch calendars</span>
+              <span className="lonsa-auth-pill">GST-ready POS</span>
+              <span className="lonsa-auth-pill">WhatsApp Cloud API</span>
+              <span className="lonsa-auth-pill">ZurO staff app</span>
+            </div>
+          </div>
+
+          <div className="lonsa-auth-foot">
+            <Sparkles size={15} style={{ color: 'var(--pink)', flexShrink: 0 }} strokeWidth={1.75} />
+            <span>
+              Built for Indian salons &mdash; GST-ready billing &amp; multi-branch CRM &middot;{' '}
+              <Link to="/privacy-policy" style={{ color: 'var(--tx)', textDecoration: 'underline' }}>
+                Privacy Policy
+              </Link>
+            </span>
+          </div>
+        </aside>
+
+        <div>
           <div className={cardClass}>
-            <header className="auth-card-head">
-              <p className="auth-card-badge">{badge ?? defaultBadge}</p>
-              <h1 className="auth-card-title">{title}</h1>
-              {subtitle ? <p className="auth-card-subtitle">{subtitle}</p> : null}
+            <header className="lonsa-auth-card-head">
+              <p className="lonsa-auth-card-badge">{badge ?? defaultBadge}</p>
+              <h1 className="lonsa-auth-card-title">{title}</h1>
+              {subtitle ? <p className="lonsa-auth-card-subtitle">{subtitle}</p> : null}
             </header>
             <div className="auth-card-body">{children}</div>
-            {footer ? <footer className="auth-card-foot">{footer}</footer> : null}
+            {footer ? <footer className="lonsa-auth-card-foot">{footer}</footer> : null}
           </div>
         </div>
       </main>

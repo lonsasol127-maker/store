@@ -20,7 +20,7 @@ import { Link } from 'react-router-dom';
 import { WA_QUICK_TEMPLATES } from './waInboxTypes';
 import { syncInboxUnread, waTimeAgo, waWindowOpen } from './waInboxStorage';
 import type { WaInboxThread } from './waInboxTypes';
-import { WhatsAppNewChatModal } from './WhatsAppNewChatModal';
+import { WhatsAppNewChatModal, type NewChatPayload } from './WhatsAppNewChatModal';
 import { WhatsAppInboxGuideModal } from './WhatsAppInboxGuideModal';
 import { WhatsAppMetaSetupModal } from './WhatsAppMetaSetupModal';
 import { toWhatsAppDigits } from './waPhone';
@@ -44,6 +44,9 @@ export function WhatsAppInboxPage() {
   const [showGuide, setShowGuide] = useState(false);
   const [showMetaSetup, setShowMetaSetup] = useState(false);
   const [setupHint, setSetupHint] = useState<string | null>(null);
+  const [newChatBusy, setNewChatBusy] = useState(false);
+  const [newChatError, setNewChatError] = useState<string | null>(null);
+  const [tplBusy, setTplBusy] = useState(false);
   const msgsRef = useRef<HTMLDivElement>(null);
 
   const inboxReady = !migrationRequired;
@@ -116,11 +119,41 @@ export function WhatsAppInboxPage() {
       body: JSON.stringify({ waId: active.waId, text }),
     });
     if (!res.ok) {
-      setSetupHint('Could not send. Open WhatsApp setup and check your Meta connection.');
+      const errJson = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      setSetupHint(
+        errJson?.error?.message ?? 'Could not send. Open WhatsApp setup and check your Meta connection.',
+      );
       return;
     }
     setSetupHint(null);
     await loadFromApi();
+  }
+
+  async function sendApprovedTemplateInThread(templateName: string, category: 'UTILITY' | 'MARKETING') {
+    if (!active || !inboxReady) return;
+    setTplBusy(true);
+    setSetupHint(null);
+    try {
+      const res = await apiFetch('/whatsapp/inbox/template', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone: active.waId,
+          customerName: active.contactName,
+          templateName,
+          category,
+          offerText: draft.trim() || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        setSetupHint(errJson?.error?.message ?? 'Template send failed.');
+        return;
+      }
+      setDraft('');
+      await loadFromApi();
+    } finally {
+      setTplBusy(false);
+    }
   }
 
   function applyQuickTemplate(id: string) {
@@ -144,30 +177,52 @@ export function WhatsAppInboxPage() {
     }
   }
 
-  async function handleNewChat(payload: { phone: string; name: string; message: string }) {
+  async function handleNewChat(payload: NewChatPayload) {
     const waId = toWhatsAppDigits(payload.phone);
     if (!waId) return;
     const displayPhone = payload.phone.trim().startsWith('+') ? payload.phone.trim() : `+${waId}`;
     const contactName = payload.name.trim() || displayPhone;
     const text = payload.message.trim();
-    if (!text) return;
+    if (payload.mode === 'text' && !text) return;
 
     if (!inboxReady) {
-      setSetupHint('WhatsApp inbox is not ready yet. Contact support if this continues.');
+      setNewChatError('WhatsApp inbox is not ready yet. Contact support if this continues.');
       return;
     }
-    const res = await apiFetch('/whatsapp/inbox/new', {
-      method: 'POST',
-      body: JSON.stringify({ phone: waId, name: contactName, message: text }),
-    });
-    if (!res.ok) {
-      setSetupHint('Could not send. Complete WhatsApp setup first.');
-      return;
+
+    setNewChatBusy(true);
+    setNewChatError(null);
+    try {
+      const res =
+        payload.mode === 'template'
+          ? await apiFetch('/whatsapp/inbox/template', {
+              method: 'POST',
+              body: JSON.stringify({
+                phone: waId,
+                customerName: contactName,
+                templateName: payload.templateName || 'appointment_reminder',
+                category: payload.category || 'UTILITY',
+                offerText: text || undefined,
+              }),
+            })
+          : await apiFetch('/whatsapp/inbox/new', {
+              method: 'POST',
+              body: JSON.stringify({ phone: waId, name: contactName, message: text }),
+            });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        const msg = errJson?.error?.message ?? 'Could not send. Complete WhatsApp setup first.';
+        setNewChatError(msg);
+        setSetupHint(msg);
+        return;
+      }
+      setShowNewChat(false);
+      setActiveId(waId);
+      setSetupHint(null);
+      await loadFromApi();
+    } finally {
+      setNewChatBusy(false);
     }
-    setShowNewChat(false);
-    setActiveId(waId);
-    setSetupHint(null);
-    await loadFromApi();
   }
 
   function markUnread() {
@@ -261,7 +316,9 @@ export function WhatsAppInboxPage() {
           msgsRef={msgsRef}
           canSend={inboxReady}
           metaLive={metaLive}
+          tplBusy={tplBusy}
           onSend={() => void sendReply()}
+          onSendTemplate={(name, cat) => void sendApprovedTemplateInThread(name, cat)}
           onQuick={applyQuickTemplate}
           onResolve={toggleResolve}
           onMarkUnread={markUnread}
@@ -289,7 +346,12 @@ export function WhatsAppInboxPage() {
       {showNewChat ? (
         <WhatsAppNewChatModal
           salonName={salon}
-          onClose={() => setShowNewChat(false)}
+          busy={newChatBusy}
+          error={newChatError}
+          onClose={() => {
+            setNewChatError(null);
+            setShowNewChat(false);
+          }}
           onSend={(p) => void handleNewChat(p)}
         />
       ) : null}
@@ -431,7 +493,9 @@ function ChatCenterPanel({
   msgsRef,
   canSend,
   metaLive,
+  tplBusy,
   onSend,
+  onSendTemplate,
   onQuick,
   onResolve,
   onMarkUnread,
@@ -443,7 +507,9 @@ function ChatCenterPanel({
   msgsRef: React.Ref<HTMLDivElement>;
   canSend: boolean;
   metaLive: boolean;
+  tplBusy: boolean;
   onSend: () => void;
+  onSendTemplate: (name: string, category: 'UTILITY' | 'MARKETING') => void;
   onQuick: (id: string) => void;
   onResolve: () => void;
   onMarkUnread: () => void;
@@ -472,7 +538,9 @@ function ChatCenterPanel({
         winOpen={winOpen}
         canSend={canSend}
         metaLive={metaLive}
+        tplBusy={tplBusy}
         onSend={onSend}
+        onSendTemplate={onSendTemplate}
         onQuick={onQuick}
       />
     </div>
@@ -556,7 +624,9 @@ function ChatComposer({
   winOpen,
   canSend,
   metaLive,
+  tplBusy,
   onSend,
+  onSendTemplate,
   onQuick,
 }: {
   draft: string;
@@ -564,12 +634,40 @@ function ChatComposer({
   winOpen: boolean;
   canSend: boolean;
   metaLive: boolean;
+  tplBusy: boolean;
   onSend: () => void;
+  onSendTemplate: (name: string, category: 'UTILITY' | 'MARKETING') => void;
   onQuick: (id: string) => void;
 }) {
   return (
-    <div className="p-3.5 border-t border-line bg-bg-glass shrink-0">
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2.5">
+    <div className="p-3.5 border-t border-line bg-bg-glass shrink-0 space-y-2.5">
+      {!winOpen && canSend ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-950/20 dark:border-amber-900/40 px-3 py-2 text-[11.5px]">
+          <span className="text-amber-900 dark:text-amber-200 font-medium">
+            24h window closed — send an approved Meta template to reopen chat:
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              className="btn-ghost !h-7 !px-2.5 text-[11px]"
+              disabled={tplBusy}
+              onClick={() => onSendTemplate('appointment_reminder', 'UTILITY')}
+            >
+              {tplBusy ? 'Sending…' : 'Send reminder template'}
+            </button>
+            <button
+              type="button"
+              className="btn-ghost !h-7 !px-2.5 text-[11px]"
+              disabled={tplBusy}
+              onClick={() => onSendTemplate('hello_world', 'UTILITY')}
+            >
+              hello_world
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex items-center gap-1.5 overflow-x-auto">
         {WA_QUICK_TEMPLATES.map((tp) => (
           <button
             key={tp.id}
@@ -591,7 +689,7 @@ function ChatComposer({
                 ? 'Finish WhatsApp setup — messages may not deliver yet'
                 : winOpen
                   ? 'Type a WhatsApp reply…'
-                  : '24h window closed — use templates from Marketing or quick chips'
+                  : '24h window closed — use template buttons above or reply after customer messages'
           }
           value={draft}
           disabled={!canSend}

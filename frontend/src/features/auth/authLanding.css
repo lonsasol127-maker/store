@@ -1,0 +1,423 @@
+.lonsa-auth {
+  --bg: #140b12;
+  --bg2: #1f1018;
+  --card: rgba(255, 255, 255, 0.06);
+  --card-strong: rgba(24, 13, 22, 0.88);
+  --line: rgba(255, 255, 255, 0.14);
+  --line-soft: rgba(255, 255, 255, 0.08);
+  --tx: #f6eef3;
+  --mute: #b9a9b3;
+  --blue: #3598cb;
+  --pink: #d13095;
+  --orange: #ff9a4d;
+  --emerald: #12a594;
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--tx);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+[data-theme='light'] .lonsa-auth {
+  --bg: #fff6f2;
+  --bg2: #ffffff;
+  --card: rgba(255, 255, 255, 0.84);
+  --card-strong: rgba(255, 255, 255, 0.94);
+  --line: rgba(60, 30, 50, 0.14);
+  --line-soft: rgba(60, 30, 50, 0.08);
+  --tx: #2a1520;
+  --mute: #6f5c68;
+}
+
+.lonsa-auth-orb {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(110px);
+  opacity: 0.38;
+  pointer-events: none;
+  z-index: 0;
+  animation: lonsa-auth-dr 22s ease-in-out infinite alternate;
+}
+[data-theme='light'] .lonsa-auth-orb {
+  opacity: 0.22;
+}
+.lonsa-auth-orb.o1 {
+  width: 500px;
+  height: 500px;
+  background: var(--blue);
+  top: -170px;
+  right: -90px;
+}
+.lonsa-auth-orb.o2 {
+  width: 440px;
+  height: 440px;
+  background: var(--pink);
+  bottom: -140px;
+  left: -140px;
+  animation-delay: -9s;
+}
+.lonsa-auth-orb.o3 {
+  width: 340px;
+  height: 340px;
+  background: var(--orange);
+  bottom: -90px;
+  right: 22%;
+  opacity: 0.22;
+  animation-delay: -15s;
+}
+@keyframes lonsa-auth-dr {
+  to {
+    transform: translate(55px, 36px) scale(1.12);
+  }
+}
+
+.lonsa-auth-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(18px);
+  background: rgba(20, 11, 18, 0.78);
+  border-bottom: 1px solid var(--line-soft);
+}
+[data-theme='light'] .lonsa-auth-header {
+  background: rgba(255, 246, 242, 0.86);
+}
+
+.lonsa-auth-nav {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 13px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.lonsa-auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+  color: var(--tx);
+}
+
+.lonsa-auth-brand-word {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lonsa-auth-brand-word b {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.lonsa-auth-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: linear-gradient(90deg, rgba(53, 152, 203, 0.2), rgba(209, 48, 149, 0.2));
+  border: 1px solid var(--line);
+  color: var(--tx);
+  white-space: nowrap;
+}
+
+.lonsa-auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lonsa-auth-nav-link {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--mute);
+  text-decoration: none;
+  padding: 7px 12px;
+  border-radius: 10px;
+  transition: color 0.15s, background 0.15s;
+}
+.lonsa-auth-nav-link:hover {
+  color: var(--tx);
+  background: var(--card);
+}
+
+.lonsa-auth-btn-pk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 40px;
+  font-weight: 700;
+  font-size: 13.5px;
+  color: #fff;
+  text-decoration: none;
+  border: 0;
+  cursor: pointer;
+  background: linear-gradient(90deg, var(--pink), #ff7eb3);
+  box-shadow: 0 8px 24px rgba(209, 48, 149, 0.35);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+.lonsa-auth-btn-pk:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px rgba(209, 48, 149, 0.45);
+}
+
+.lonsa-auth-main {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 36px 22px 48px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 32px;
+  align-items: center;
+}
+
+@media (min-width: 960px) {
+  .lonsa-auth-main {
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 48px;
+    padding: 44px 22px 56px;
+  }
+}
+
+.lonsa-auth-hero {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .lonsa-auth-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+}
+
+.lonsa-auth-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 7px 14px;
+  border-radius: 30px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mute);
+  backdrop-filter: blur(10px);
+}
+
+.lonsa-auth-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pink);
+  box-shadow: 0 0 10px var(--pink);
+}
+
+.lonsa-auth-headline {
+  font-size: clamp(32px, 3.8vw, 48px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  color: var(--tx);
+  margin: 0;
+}
+
+.lonsa-auth-underline-wrap {
+  position: relative;
+  display: inline-block;
+}
+.lonsa-auth-underline-svg {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: -9px;
+  width: calc(100% + 8px);
+  height: 14px;
+  pointer-events: none;
+}
+
+.lonsa-auth-lead {
+  color: var(--mute);
+  font-size: 16px;
+  line-height: 1.55;
+  max-width: 470px;
+  margin: 0;
+}
+
+.lonsa-auth-preview {
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  backdrop-filter: blur(16px);
+  padding: 18px;
+  box-shadow: 0 22px 54px -26px rgba(0, 0, 0, 0.5);
+  max-width: 490px;
+}
+
+.lonsa-auth-preview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+}
+
+.lonsa-auth-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.lonsa-auth-kpi {
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line-soft);
+}
+[data-theme='light'] .lonsa-auth-kpi {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.lonsa-auth-kpi small {
+  display: block;
+  font-size: 11px;
+  color: var(--mute);
+  font-weight: 600;
+}
+
+.lonsa-auth-kpi b {
+  display: block;
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.lonsa-auth-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lonsa-auth-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.lonsa-auth-foot {
+  font-size: 12.5px;
+  color: var(--mute);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lonsa-auth-card {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--card-strong);
+  backdrop-filter: blur(22px);
+  padding: 32px 28px;
+  box-shadow:
+    0 28px 70px -24px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+[data-theme='light'] .lonsa-auth-card {
+  box-shadow: 0 24px 60px -24px rgba(60, 20, 48, 0.16);
+}
+
+.lonsa-auth-card--tall {
+  max-width: 490px;
+}
+
+.lonsa-auth-card-head {
+  text-align: center;
+  margin-bottom: 22px;
+}
+
+.lonsa-auth-card-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--pink);
+  background: rgba(209, 48, 149, 0.12);
+  border: 1px solid rgba(209, 48, 149, 0.28);
+  margin: 0 0 12px;
+}
+
+.lonsa-auth-card-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--tx);
+  margin: 0;
+}
+
+.lonsa-auth-card-subtitle {
+  font-size: 13.5px;
+  color: var(--mute);
+  margin: 8px 0 0;
+  line-height: 1.5;
+}
+
+.lonsa-auth-card .lbl {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.lonsa-auth-card .inp {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--line);
+  color: var(--tx);
+}
+[data-theme='light'] .lonsa-auth-card .inp {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.lonsa-auth-card .btn-primary {
+  border-radius: 40px;
+  background: linear-gradient(90deg, var(--pink), #ff7eb3);
+  border: 0;
+  box-shadow: 0 10px 26px rgba(209, 48, 149, 0.35);
+  font-weight: 700;
+}
+.lonsa-auth-card .btn-primary:hover {
+  box-shadow: 0 14px 32px rgba(209, 48, 149, 0.45);
+}
+
+.lonsa-auth-card-foot {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}

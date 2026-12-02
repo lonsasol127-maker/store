@@ -595,12 +595,28 @@ export async function getOrgWhatsAppIntegration(orgId, { checkWebhook = true } =
   const salonReady = await isOrgWhatsAppConfigured(orgId);
 
   let webhookSubscription = null;
-  if (checkWebhook && salonReady && runtime.businessAccountId) {
-    webhookSubscription = await whatsappCloudClient.getWabaWebhookSubscriptions(runtime).catch((e) => ({
-      subscribed: false,
-      apps: [],
-      error: e.message ?? 'Check failed',
-    }));
+  let phoneProfile = null;
+  if (checkWebhook && salonReady && runtime.token && !runtime.dryRun) {
+    const [sub, prof] = await Promise.all([
+      runtime.businessAccountId
+        ? whatsappCloudClient.getWabaWebhookSubscriptions(runtime).catch((e) => ({
+            subscribed: false,
+            apps: [],
+            error: e.message ?? 'Check failed',
+          }))
+        : Promise.resolve(null),
+      runtime.phoneNumberId
+        ? whatsappCloudClient
+            .fetchPhoneNumberDetails({
+              apiVersion: runtime.apiVersion,
+              phoneNumberId: runtime.phoneNumberId,
+              token: runtime.token,
+            })
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    webhookSubscription = sub;
+    phoneProfile = prof;
   }
 
   return {
@@ -608,9 +624,10 @@ export async function getOrgWhatsAppIntegration(orgId, { checkWebhook = true } =
       phoneNumberId: String(wa.phoneNumberId ?? ''),
       wabaId: String(wa.wabaId ?? ''),
       businessId: String(wa.businessId ?? ''),
-      displayPhoneNumber: String(wa.displayPhoneNumber ?? ''),
-      verifiedName: String(wa.verifiedName ?? ''),
-      qualityRating: String(wa.qualityRating ?? ''),
+      displayPhoneNumber: String(phoneProfile?.displayPhoneNumber || wa.displayPhoneNumber || ''),
+      verifiedName: String(phoneProfile?.verifiedName || wa.verifiedName || ''),
+      qualityRating: String(phoneProfile?.qualityRating || wa.qualityRating || ''),
+      codeVerificationStatus: String(phoneProfile?.codeVerificationStatus ?? ''),
       connectionMode: String(wa.connectionMode ?? ''),
       connectedAt: String(wa.connectedAt ?? ''),
     },
@@ -837,6 +854,42 @@ export async function completeEmbeddedSignup(orgId, body) {
       phoneRegistration,
       webhookSubscribed: Boolean(subscribeResult?.ok),
     },
+  };
+}
+
+/** Register an already-connected Cloud API phone number using a 6-digit two-step verification PIN. */
+export async function registerOrgWhatsAppPhone(orgId, body) {
+  const pin = String(body?.pin ?? '').trim();
+  if (!/^\d{6}$/.test(pin)) {
+    const err = new Error('Enter a 6-digit numeric PIN (for example: 123456).');
+    err.status = 400;
+    throw err;
+  }
+
+  const runtime = await getOrgWhatsAppRuntime(orgId);
+  if (!runtime.phoneNumberId || !runtime.token || runtime.dryRun) {
+    const err = new Error('Connect a WhatsApp Business phone number first before registering.');
+    err.status = 400;
+    throw err;
+  }
+
+  const registration = await whatsappCloudClient.registerPhoneNumber({
+    apiVersion: runtime.apiVersion,
+    phoneNumberId: runtime.phoneNumberId,
+    token: runtime.token,
+    pin,
+  });
+
+  if (!registration.ok) {
+    const err = new Error(registration.error || 'Meta phone registration failed.');
+    err.status = 400;
+    throw err;
+  }
+
+  const integration = await getOrgWhatsAppIntegration(orgId, { checkWebhook: true });
+  return {
+    ...integration,
+    registration,
   };
 }
 

@@ -39,6 +39,7 @@ type ServerIntegration = {
     displayPhoneNumber?: string;
     verifiedName?: string;
     qualityRating?: string;
+    codeVerificationStatus?: string;
     connectionMode?: string;
     connectedAt?: string;
     endpointUrl?: string;
@@ -82,10 +83,14 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
   const [cfg, setCfg] = useState<WaSalonMetaIds>(EMPTY_WA_SALON_META);
   const [displayPhone, setDisplayPhone] = useState('');
   const [verifiedName, setVerifiedName] = useState('');
+  const [codeVerificationStatus, setCodeVerificationStatus] = useState('');
   const [connectionMode, setConnectionMode] = useState('');
   const [embeddedCfg, setEmbeddedCfg] = useState<EmbeddedSignupPublicConfig | null>(null);
 
   const [busy, setBusy] = useState(false);
+  const [regBusy, setRegBusy] = useState(false);
+  const [regPin, setRegPin] = useState('');
+  const [regNotice, setRegNotice] = useState<string | null>(null);
   const [esBusy, setEsBusy] = useState(false);
   const [esStatusText, setEsStatusText] = useState<string | null>(null);
   const [pin, setPin] = useState('');
@@ -108,6 +113,7 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
     });
     setDisplayPhone(json.org.displayPhoneNumber?.trim() ?? '');
     setVerifiedName(json.org.verifiedName?.trim() ?? '');
+    setCodeVerificationStatus(json.org.codeVerificationStatus?.trim() ?? '');
     setConnectionMode(json.org.connectionMode?.trim() ?? '');
     setEmbeddedCfg(json.embeddedSignup ?? null);
     setWebhookVerify(json.server?.webhookVerifyToken?.trim() ?? '');
@@ -201,6 +207,40 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
     }
   }
 
+  async function registerNumberNow() {
+    if (!/^\d{6}$/.test(regPin.trim())) {
+      setError('Enter a 6-digit PIN (e.g. 123456) to register this Cloud API phone number.');
+      return;
+    }
+    setRegBusy(true);
+    setError(null);
+    setRegNotice(null);
+    try {
+      const res = await apiFetch('/whatsapp/register-phone', {
+        method: 'POST',
+        body: JSON.stringify({ pin: regPin.trim() }),
+      });
+      const json = (await res.json().catch(() => ({}))) as ServerIntegration & {
+        registration?: { alreadyRegistered?: boolean };
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setError(json?.error?.message ?? 'Could not register phone number with Meta.');
+        return;
+      }
+      applyServerState(json);
+      setRegPin('');
+      setRegNotice(
+        json.registration?.alreadyRegistered
+          ? 'Phone number is already registered on Meta Cloud API.'
+          : 'Phone number registered on Meta Cloud API — ready to send!',
+      );
+      onSaved?.();
+    } finally {
+      setRegBusy(false);
+    }
+  }
+
   async function submitManual(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -232,7 +272,7 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
   }
 
   const salonTitle = salonLabel || orgName;
-  const anyBusy = busy || esBusy;
+  const anyBusy = busy || esBusy || regBusy;
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-ink/40 backdrop-blur-sm">
@@ -291,10 +331,40 @@ export function WhatsAppMetaSetupModal({ orgSlug, orgName, salonLabel, onClose, 
                 <ShieldCheck size={12} className="text-emerald-600" />
                 {wabaSubscribed ? 'WABA inbound webhook subscribed' : wabaSubError ? `Webhook: ${wabaSubError}` : 'Webhook pending'}
               </span>
+              {codeVerificationStatus ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/80 dark:bg-white/10 border border-line px-2.5 py-0.5 text-ink">
+                  OTP Status: {codeVerificationStatus}
+                </span>
+              ) : null}
               <span className="inline-flex items-center gap-1 rounded-full bg-white/80 dark:bg-white/10 border border-line px-2.5 py-0.5 text-muted">
                 <Lock size={11} /> Token encrypted (AES-256-GCM)
               </span>
             </div>
+
+            <div className="pt-2 border-t border-emerald-200/70 dark:border-emerald-900/40 flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="text-[11.5px] text-secondary flex-1">
+                New Cloud API number showing <strong className="text-ink">Not registered</strong>? Register it with a 6-digit PIN:
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  className="inp !h-8 w-28 font-mono text-xs"
+                  maxLength={6}
+                  inputMode="numeric"
+                  placeholder="6-digit PIN"
+                  value={regPin}
+                  onChange={(e) => setRegPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+                <button
+                  type="button"
+                  className="btn-primary !h-8 !px-3 text-xs shrink-0"
+                  disabled={anyBusy}
+                  onClick={() => void registerNumberNow()}
+                >
+                  {regBusy ? 'Registering…' : 'Register number'}
+                </button>
+              </div>
+            </div>
+            {regNotice ? <p className="text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-300">{regNotice}</p> : null}
           </div>
         ) : null}
 
