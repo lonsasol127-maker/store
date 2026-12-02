@@ -198,11 +198,18 @@ export function MarketingWhatsAppPanel({
       setError(json?.error?.message ?? 'Broadcast failed');
       return;
     }
+    const errList = Array.isArray(json?.errors)
+      ? (json.errors as { phone?: string; message?: string }[])
+      : [];
+    const firstReason = errList[0]?.message;
     setMessage(
       `Broadcast (${selectedTemplate}): ${json.sent ?? 0}/${json.total ?? 0} sent${
         json.dryRun ? ' (dry run)' : ''
       }${json.failed ? `, ${json.failed} failed` : ''}.`,
     );
+    if (json.failed && firstReason) {
+      setError(`Meta reason: ${firstReason}`);
+    }
     invalidateApiCache();
     onRefresh();
   }

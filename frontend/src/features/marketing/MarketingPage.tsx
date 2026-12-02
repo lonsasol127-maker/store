@@ -268,7 +268,7 @@ export function MarketingPage() {
         open={showTemplates}
         onClose={() => setShowTemplates(false)}
         title="WhatsApp templates (Meta WABA)"
-        size="lg"
+        size="xl"
       >
         <WhatsAppTemplateManager
           orgSlug={orgKey}

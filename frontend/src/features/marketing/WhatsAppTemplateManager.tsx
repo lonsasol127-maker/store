@@ -307,23 +307,23 @@ export function WhatsAppTemplateManager({
       {errMsg ? <p className="text-[12px] text-hot">{errMsg}</p> : null}
       {notice ? <p className="text-[12px] font-medium text-sky2">{notice}</p> : null}
 
-      <div className="grid md:grid-cols-3 gap-2.5 min-w-0">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 min-w-0">
         {CORE_SALON_TEMPLATES.map((core) => {
           const activeName = assigned[core.key] || core.name;
           const metaTpl = templateByName.get(activeName);
           const sameCat = templates.filter((t) => t.category === core.category);
           return (
-            <div key={core.key} className="rounded-lg border border-line bg-bg-glass p-3 space-y-2 min-w-0">
-              <div className="flex items-start justify-between gap-2 min-w-0">
-                <div className="min-w-0">
-                  <p className="text-[12px] font-semibold text-ink">{core.label}</p>
-                  <p className="text-[10.5px] text-muted">{core.description}</p>
+            <div key={core.key} className="rounded-xl border border-line bg-bg-glass p-3.5 flex flex-col justify-between gap-2.5 min-w-0">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <p className="text-[12.5px] font-semibold text-ink leading-snug">{core.label}</p>
+                  <span
+                    className={`chip-status text-[9.5px] shrink-0 ${metaTpl ? statusBadgeClass(metaTpl.status) : '!bg-slate-100 !text-slate-600'}`}
+                  >
+                    {metaTpl ? metaTpl.status : 'MISSING'}
+                  </span>
                 </div>
-                <span
-                  className={`chip-status text-[9.5px] shrink-0 ${metaTpl ? statusBadgeClass(metaTpl.status) : '!bg-slate-100 !text-slate-600'}`}
-                >
-                  {metaTpl ? metaTpl.status : 'MISSING'}
-                </span>
+                <p className="text-[11px] text-muted leading-relaxed">{core.description}</p>
               </div>
               <div className="flex items-center gap-1.5 min-w-0">
                 {sameCat.length > 0 ? (

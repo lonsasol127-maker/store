@@ -111,11 +111,19 @@ export function CustomerWhatsAppModal({ open, recipients, onClose, onSent }: Pro
       setError(json?.error?.message ?? 'Could not send WhatsApp messages.');
       return;
     }
+    const errList = Array.isArray(json?.errors)
+      ? (json.errors as { phone?: string; message?: string }[])
+      : [];
+    if (json.failed > 0 && Number(json.sent ?? 0) === 0 && errList[0]?.message) {
+      setError(`Failed to send (${json.failed}): ${errList[0].message}`);
+      return;
+    }
     invalidateApiCache();
+    const extraErr = json.failed && errList[0]?.message ? ` (${json.failed} failed: ${errList[0].message})` : '';
     onSent?.(
       `WhatsApp sent to ${json.sent ?? 0}/${json.total ?? recipients.length} selected customer(s)${
         json.dryRun ? ' (dry run)' : ''
-      }.`,
+      }${extraErr}.`,
     );
     onClose();
   }
