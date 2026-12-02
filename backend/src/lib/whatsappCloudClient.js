@@ -354,3 +354,132 @@ export async function getWabaWebhookSubscriptions(cfg) {
   const apps = Array.isArray(json?.data) ? json.data : [];
   return { subscribed: apps.length > 0, apps };
 }
+
+function versionBase(apiVersion) {
+  const ver = String(apiVersion || 'v21.0').trim() || 'v21.0';
+  return `https://graph.facebook.com/${ver}`;
+}
+
+/** Exchange Meta Embedded Signup authorization code for a Business Integration access token. */
+export async function exchangeEmbeddedSignupCode({ apiVersion, appId, appSecret, code }) {
+  const params = new URLSearchParams({
+    client_id: String(appId),
+    client_secret: String(appSecret),
+    code: String(code),
+  });
+  const res = await fetch(`${versionBase(apiVersion)}/oauth/access_token?${params.toString()}`);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.access_token) {
+    const err = metaError(json, `Meta OAuth code exchange failed (${res.status})`);
+    err.status = res.status >= 400 ? res.status : 502;
+    throw err;
+  }
+  return {
+    accessToken: String(json.access_token).trim(),
+    tokenType: json.token_type ?? 'bearer',
+  };
+}
+
+/** Fallback token inspection when WABA ID was not captured via postMessage. */
+export async function inspectMetaAccessToken({ apiVersion, appId, appSecret, inputToken }) {
+  const params = new URLSearchParams({
+    input_token: String(inputToken),
+    access_token: `${appId}|${appSecret}`,
+  });
+  const res = await fetch(`${versionBase(apiVersion)}/debug_token?${params.toString()}`);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { wabaIds: [], scopes: [] };
+  }
+  const granular = Array.isArray(json?.data?.granular_scopes) ? json.data.granular_scopes : [];
+  const wabaIds = [];
+  for (const g of granular) {
+    if (
+      (g.scope === 'whatsapp_business_management' || g.scope === 'whatsapp_business_messaging') &&
+      Array.isArray(g.target_ids)
+    ) {
+      for (const tid of g.target_ids) {
+        if (tid && !wabaIds.includes(String(tid))) wabaIds.push(String(tid));
+      }
+    }
+  }
+  return { wabaIds, scopes: json?.data?.scopes ?? [] };
+}
+
+/** List phone numbers under a WABA so LonSa displays the verified business phone number. */
+export async function listWabaPhoneNumbers({ apiVersion, wabaId, token }) {
+  if (!wabaId || !token) return [];
+  const res = await fetch(
+    `${versionBase(apiVersion)}/${encodeURIComponent(wabaId)}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,code_verification_status,status`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return [];
+  return Array.isArray(json?.data) ? json.data : [];
+}
+
+/** Fetch verified display phone number & business name for a connected Phone Number ID. */
+export async function fetchPhoneNumberDetails({ apiVersion, phoneNumberId, token }) {
+  if (!phoneNumberId || !token) return null;
+  const res = await fetch(
+    `${versionBase(apiVersion)}/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name,quality_rating,code_verification_status`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return null;
+  return {
+    id: json.id ? String(json.id) : String(phoneNumberId),
+    displayPhoneNumber: json.display_phone_number ? String(json.display_phone_number) : '',
+    verifiedName: json.verified_name ? String(json.verified_name) : '',
+    qualityRating: json.quality_rating ? String(json.quality_rating) : '',
+    codeVerificationStatus: json.code_verification_status ? String(json.code_verification_status) : '',
+  };
+}
+
+/** Register a Cloud API phone number after Embedded Signup with its 6-digit two-step verification PIN. */
+export async function registerPhoneNumber({ apiVersion, phoneNumberId, token, pin }) {
+  if (!phoneNumberId || !token || !pin) {
+    return { ok: false, skipped: true, reason: 'missing_pin_or_id' };
+  }
+  const res = await fetch(`${versionBase(apiVersion)}/${encodeURIComponent(phoneNumberId)}/register`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      pin: String(pin).trim(),
+    }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = metaError(json, `Phone registration returned ${res.status}`);
+    const lower = String(err.message ?? '').toLowerCase();
+    const alreadyRegistered =
+      lower.includes('already registered') || Number(json?.error?.code) === 133005;
+    return { ok: alreadyRegistered, alreadyRegistered, error: err.message };
+  }
+  return { ok: true, success: Boolean(json?.success ?? true) };
+}
+
+/** Optionally assign Lonsa's Tech Provider system user to the onboarded salon WABA. */
+export async function assignSystemUserToWaba({ apiVersion, wabaId, token, systemUserId }) {
+  if (!wabaId || !token || !systemUserId) {
+    return { ok: false, skipped: true, reason: 'no_system_user_configured' };
+  }
+  const params = new URLSearchParams({
+    user: String(systemUserId).trim(),
+    tasks: JSON.stringify(['MANAGE', 'DEVELOP']),
+  });
+  const res = await fetch(`${versionBase(apiVersion)}/${encodeURIComponent(wabaId)}/assigned_users?${params.toString()}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = metaError(json, `System user assignment failed (${res.status})`);
+    return { ok: false, error: err.message };
+  }
+  return { ok: true, success: Boolean(json?.success ?? true) };
+}

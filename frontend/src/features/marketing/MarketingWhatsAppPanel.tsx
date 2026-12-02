@@ -48,6 +48,10 @@ export type MarketingWaStatus = {
   salonMetaConfigured?: boolean;
   salonPhoneNumberId?: string | null;
   salonWabaId?: string | null;
+  salonDisplayPhoneNumber?: string | null;
+  salonVerifiedName?: string | null;
+  salonQualityRating?: string | null;
+  salonConnectionMode?: string | null;
   orgSlug?: string | null;
 };
 
@@ -256,9 +260,15 @@ export function MarketingWhatsAppPanel({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-display text-[17px] font-bold text-ink">Campaign builder</h2>
                 <span className={`chip-status ${apiSending ? 'chip-on' : ''}`}>{statusLabel}</span>
+                {whatsapp.salonDisplayPhoneNumber ? (
+                  <span className="chip-status !text-[11px] font-mono">
+                    {whatsapp.salonDisplayPhoneNumber}
+                    {whatsapp.salonVerifiedName ? ` · ${whatsapp.salonVerifiedName}` : ''}
+                  </span>
+                ) : null}
               </div>
               <p className="text-[12px] text-muted mt-0.5">
                 {selectedTemplate} · {category}

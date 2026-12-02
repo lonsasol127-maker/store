@@ -228,7 +228,11 @@ export function MarketingPage() {
               onClick={() => setShowMetaSetup(true)}
             >
               <Settings2 size={15} />
-              WhatsApp setup
+              {wa.salonMetaConfigured
+                ? wa.salonDisplayPhoneNumber
+                  ? `WhatsApp · ${wa.salonDisplayPhoneNumber}`
+                  : 'WhatsApp settings'
+                : 'Connect WhatsApp'}
             </button>
           </>
         }

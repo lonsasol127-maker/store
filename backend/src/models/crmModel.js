@@ -126,6 +126,25 @@ export async function mergeOrgWhatsappSettings(orgId, patch) {
   return wa;
 }
 
+/** Disconnect salon WhatsApp integration (clears encrypted token and WABA/phone bindings, keeps template prefs). */
+export async function clearOrgWhatsappIntegration(orgId) {
+  const row = await getOrganizationRow(orgId);
+  if (!row) {
+    const err = new Error('Organization not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const settings = row.settings && typeof row.settings === 'object' ? { ...row.settings } : {};
+  const prevWa =
+    settings.whatsapp && typeof settings.whatsapp === 'object' ? { ...settings.whatsapp } : {};
+
+  settings.whatsapp = prevWa.templates ? { templates: prevWa.templates } : {};
+  const { error } = await sb().from('organization').update({ settings }).eq('id', orgId);
+  if (error) throw error;
+  return settings.whatsapp;
+}
+
 /** Superadmin: upsert guest header branding (org_guest_branding). */
 export async function mergeOrganizationBranding(orgId, patch, updatedBy = null) {
   const row = await getOrganizationRow(orgId);

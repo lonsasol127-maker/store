@@ -217,7 +217,7 @@ export function WhatsAppInboxPage() {
             </button>
             <button type="button" className="btn-primary !h-9 text-sm gap-1.5" onClick={() => setShowMetaSetup(true)}>
               <Settings2 size={16} />
-              WhatsApp setup
+              {metaLive ? 'WhatsApp settings' : 'Connect WhatsApp'}
             </button>
           </>
         }

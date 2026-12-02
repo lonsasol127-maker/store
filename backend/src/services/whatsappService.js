@@ -1,5 +1,5 @@
 import { resolvePublicWebhookCallbackUrl } from '@lon-crm/shared';
-import { getWhatsAppConfig } from '../config/whatsapp.js';
+import { getEmbeddedSignupPublicConfig, getWhatsAppConfig } from '../config/whatsapp.js';
 import { getOrgWhatsAppRuntime, isOrgWhatsAppConfigured } from '../config/whatsappOrg.js';
 import { buildCoreSalonTemplates, extractTemplateVarIndices } from '../config/whatsappTemplates.js';
 import { toWhatsAppE164 } from '../lib/phoneE164.js';
@@ -59,6 +59,10 @@ export async function getOrgWhatsAppDashboard(orgId) {
         salonMetaConfigured: Boolean(pid && tokenSaved),
         salonPhoneNumberId: pid ? `${pid.slice(0, 4)}…${pid.slice(-4)}` : null,
         salonWabaId: waba ? `${waba.slice(0, 4)}…` : null,
+        salonDisplayPhoneNumber: String(s.displayPhoneNumber ?? '').trim() || null,
+        salonVerifiedName: String(s.verifiedName ?? '').trim() || null,
+        salonQualityRating: String(s.qualityRating ?? '').trim() || null,
+        salonConnectionMode: String(s.connectionMode ?? '').trim() || null,
         orgSlug: org?.slug ?? null,
         accessTokenSaved: tokenSaved,
       };
@@ -603,10 +607,17 @@ export async function getOrgWhatsAppIntegration(orgId, { checkWebhook = true } =
     org: {
       phoneNumberId: String(wa.phoneNumberId ?? ''),
       wabaId: String(wa.wabaId ?? ''),
+      businessId: String(wa.businessId ?? ''),
+      displayPhoneNumber: String(wa.displayPhoneNumber ?? ''),
+      verifiedName: String(wa.verifiedName ?? ''),
+      qualityRating: String(wa.qualityRating ?? ''),
+      connectionMode: String(wa.connectionMode ?? ''),
+      connectedAt: String(wa.connectedAt ?? ''),
     },
     orgSlug: org?.slug ?? '',
     orgName: org?.name ?? '',
     templates: runtime.templates,
+    embeddedSignup: getEmbeddedSignupPublicConfig(),
     server: {
       salonReady,
       configured: salonReady,
@@ -632,9 +643,28 @@ export async function saveOrgWhatsAppIntegration(orgId, body) {
       patch[key] = key === 'cloudToken' ? encryptSecret(val) : val;
     }
   }
+  patch.connectionMode = 'manual';
   await crmModel.mergeOrgWhatsappSettings(orgId, patch);
 
   const runtime = await getOrgWhatsAppRuntime(orgId);
+  if (runtime.phoneNumberId && runtime.token && !runtime.dryRun) {
+    const profile = await whatsappCloudClient
+      .fetchPhoneNumberDetails({
+        apiVersion: runtime.apiVersion,
+        phoneNumberId: runtime.phoneNumberId,
+        token: runtime.token,
+      })
+      .catch(() => null);
+    if (profile) {
+      await crmModel.mergeOrgWhatsappSettings(orgId, {
+        displayPhoneNumber: profile.displayPhoneNumber,
+        verifiedName: profile.verifiedName,
+        qualityRating: profile.qualityRating,
+        connectedAt: new Date().toISOString(),
+      });
+    }
+  }
+
   let subscribeResult = null;
   if (!runtime.dryRun && runtime.businessAccountId && runtime.token) {
     subscribeResult = await whatsappCloudClient.subscribeWabaWebhook(runtime).catch((e) => ({
@@ -647,6 +677,166 @@ export async function saveOrgWhatsAppIntegration(orgId, body) {
   return {
     ...integration,
     subscribeResult,
+  };
+}
+
+/** Disconnect the salon's WhatsApp Business Account and erase its encrypted access token. */
+export async function disconnectOrgWhatsAppIntegration(orgId) {
+  await crmModel.clearOrgWhatsappIntegration(orgId);
+  return getOrgWhatsAppIntegration(orgId, { checkWebhook: false });
+}
+
+/**
+ * Complete Meta Embedded Signup (Tech Provider flow):
+ * 1. Exchange authorization code for a Business Integration access token.
+ * 2. Resolve WABA ID & Phone Number ID (+ display_phone_number / verified_name).
+ * 3. Encrypt access token (AES-256-GCM) and save per-salon in organization.settings.whatsapp.
+ * 4. Optionally assign Lonsa System User to WABA and register Cloud API phone number.
+ * 5. Subscribe Lonsa webhook to the salon's WABA.
+ */
+export async function completeEmbeddedSignup(orgId, body) {
+  const platform = getWhatsAppConfig();
+  if (!platform.metaAppId || !platform.metaAppSecret) {
+    const err = new Error(
+      'Meta Embedded Signup is not configured on the server (set META_APP_ID and META_APP_SECRET).',
+    );
+    err.status = 400;
+    throw err;
+  }
+
+  const code = String(body?.code ?? '').trim();
+  if (!code) {
+    const err = new Error('Missing Meta authorization code from Embedded Signup.');
+    err.status = 400;
+    throw err;
+  }
+
+  const tokenResult = await whatsappCloudClient.exchangeEmbeddedSignupCode({
+    apiVersion: platform.apiVersion,
+    appId: platform.metaAppId,
+    appSecret: platform.metaAppSecret,
+    code,
+  });
+  const accessToken = tokenResult.accessToken;
+
+  let wabaId = String(body?.wabaId ?? body?.waba_id ?? '').trim();
+  let phoneNumberId = String(body?.phoneNumberId ?? body?.phone_number_id ?? '').trim();
+  const businessId = String(body?.businessId ?? body?.business_id ?? '').trim();
+  const finishEvent = String(body?.event ?? '').trim();
+
+  if (!wabaId) {
+    const inspected = await whatsappCloudClient
+      .inspectMetaAccessToken({
+        apiVersion: platform.apiVersion,
+        appId: platform.metaAppId,
+        appSecret: platform.metaAppSecret,
+        inputToken: accessToken,
+      })
+      .catch(() => ({ wabaIds: [] }));
+    if (inspected.wabaIds?.length) {
+      wabaId = inspected.wabaIds[0];
+    }
+  }
+
+  if (!wabaId) {
+    const err = new Error(
+      'Connected Facebook account did not share a WhatsApp Business Account (WABA). Finish all steps in Meta Embedded Signup and try again.',
+    );
+    err.status = 400;
+    throw err;
+  }
+
+  const wabaPhones = await whatsappCloudClient
+    .listWabaPhoneNumbers({
+      apiVersion: platform.apiVersion,
+      wabaId,
+      token: accessToken,
+    })
+    .catch(() => []);
+
+  if (!phoneNumberId && wabaPhones.length) {
+    phoneNumberId = String(wabaPhones[0]?.id ?? '').trim();
+  }
+
+  let matchedPhone =
+    wabaPhones.find((p) => String(p?.id ?? '').trim() === phoneNumberId) ?? null;
+
+  if (!matchedPhone && phoneNumberId) {
+    matchedPhone = await whatsappCloudClient
+      .fetchPhoneNumberDetails({
+        apiVersion: platform.apiVersion,
+        phoneNumberId,
+        token: accessToken,
+      })
+      .catch(() => null);
+  }
+
+  const displayPhoneNumber = String(
+    matchedPhone?.display_phone_number ?? matchedPhone?.displayPhoneNumber ?? '',
+  ).trim();
+  const verifiedName = String(
+    matchedPhone?.verified_name ?? matchedPhone?.verifiedName ?? '',
+  ).trim();
+  const qualityRating = String(
+    matchedPhone?.quality_rating ?? matchedPhone?.qualityRating ?? '',
+  ).trim();
+
+  await crmModel.mergeOrgWhatsappSettings(orgId, {
+    wabaId,
+    phoneNumberId,
+    businessId,
+    cloudToken: encryptSecret(accessToken),
+    displayPhoneNumber,
+    verifiedName,
+    qualityRating,
+    connectionMode: 'embedded_signup',
+    connectedAt: new Date().toISOString(),
+  });
+
+  const systemUserAssigned = await whatsappCloudClient
+    .assignSystemUserToWaba({
+      apiVersion: platform.apiVersion,
+      wabaId,
+      token: accessToken,
+      systemUserId: platform.systemUserId,
+    })
+    .catch((e) => ({ ok: false, error: e.message ?? 'Assignment failed' }));
+
+  const pin = String(body?.pin ?? platform.defaultTwoStepPin ?? '').trim();
+  const isCoexistence = finishEvent === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING';
+  const phoneRegistration =
+    !isCoexistence && phoneNumberId && /^\d{6}$/.test(pin)
+      ? await whatsappCloudClient
+          .registerPhoneNumber({
+            apiVersion: platform.apiVersion,
+            phoneNumberId,
+            token: accessToken,
+            pin,
+          })
+          .catch((e) => ({ ok: false, error: e.message ?? 'Registration failed' }))
+      : {
+          ok: false,
+          skipped: true,
+          reason: isCoexistence ? 'coexistence_number' : 'pin_not_provided',
+        };
+
+  const runtime = await getOrgWhatsAppRuntime(orgId);
+  const subscribeResult = await whatsappCloudClient
+    .subscribeWabaWebhook(runtime)
+    .catch((e) => ({ ok: false, error: e.message ?? 'Subscription failed' }));
+
+  const integration = await getOrgWhatsAppIntegration(orgId, { checkWebhook: true });
+  return {
+    ...integration,
+    subscribeResult,
+    steps: {
+      tokenExchanged: true,
+      wabaResolved: Boolean(wabaId),
+      phoneResolved: Boolean(phoneNumberId),
+      systemUserAssigned,
+      phoneRegistration,
+      webhookSubscribed: Boolean(subscribeResult?.ok),
+    },
   };
 }
 

@@ -32,6 +32,26 @@ whatsappApp.patch(
   }),
 );
 
+whatsappApp.delete(
+  `${API_PREFIX}/whatsapp/integration`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    res.json(await whatsappService.disconnectOrgWhatsAppIntegration(req.context.orgId));
+  }),
+);
+
+whatsappApp.post(
+  `${API_PREFIX}/whatsapp/embedded-signup/complete`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      res.json(await whatsappService.completeEmbeddedSignup(req.context.orgId, req.body ?? {}));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Embedded Signup completion failed' } });
+    }
+  }),
+);
+
 whatsappApp.get(
   `${API_PREFIX}/whatsapp/status`,
   asyncHandler(async (req, res) => {
