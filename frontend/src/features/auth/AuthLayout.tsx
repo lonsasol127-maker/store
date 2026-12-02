@@ -69,7 +69,12 @@ export function AuthLayout({
         </ul>
         <div className="auth-brand-foot">
           <Sparkles size={16} className="text-sky-2 shrink-0" strokeWidth={1.75} />
-          <span>Built for Indian salons — GST-ready billing &amp; multi-branch CRM</span>
+          <span>
+            Built for Indian salons — GST-ready billing &amp; multi-branch CRM &middot;{' '}
+            <Link to="/privacy-policy" className="underline underline-offset-2 hover:opacity-90">
+              Privacy Policy
+            </Link>
+          </span>
         </div>
       </aside>
 

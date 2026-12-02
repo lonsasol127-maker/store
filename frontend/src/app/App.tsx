@@ -10,6 +10,7 @@ import { GuestOnlyRoute } from '@/features/auth/GuestOnlyRoute';
 import { PostAuthRouter } from '@/features/auth/PostAuthRouter';
 import { RequirePermission } from '@/features/auth/RequirePermission';
 import { HomePage } from '@/features/home/HomePage';
+import { PrivacyPolicyPage } from '@/features/legal/PrivacyPolicyPage';
 import { PlatformAdminRoute } from '@/features/platform/PlatformAdminRoute';
 import { PlatformShell } from '@/layout/PlatformShell';
 import { PageLoading } from '@/components/ui/PageState';
@@ -109,6 +110,7 @@ export default function App() {
     <Suspense fallback={<ModuleFallback />}>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
         <Route path="/request-access" element={<RequestAccessPage />} />
         <Route path="/signup" element={<Navigate to="/request-access" replace />} />
 

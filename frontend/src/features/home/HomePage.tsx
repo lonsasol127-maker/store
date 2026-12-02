@@ -152,7 +152,10 @@ export function HomePage() {
 
         <p className="public-footnote">
           Role-based access: managers handle platform requests and staff onboarding; team sees calendar and POS;
-          reception focuses on bookings and checkout.
+          reception focuses on bookings and checkout.{' '}
+          <Link to="/privacy-policy" className="font-semibold underline underline-offset-2" style={{ color: 'var(--accent)' }}>
+            Privacy Policy
+          </Link>
         </p>
       </main>
     </div>

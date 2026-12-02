@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — LonSa</title>
+    <meta
+      name="description"
+      content="Official Privacy Policy and Data Deletion Policy for LonSa Salon CRM and WhatsApp Business Cloud API Integration (https://lonsa.in)."
+    />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://lonsa.in/privacy-policy" />
+    <meta property="og:title" content="Privacy Policy — LonSa" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://lonsa.in/privacy-policy" />
+    <meta
+      property="og:description"
+      content="How LonSa collects, AES-256-GCM encrypts, uses, and deletes salon CRM data and Meta WhatsApp Cloud API credentials."
+    />
+    <style>
+      :root {
+        --bg: #faf7fc;
+        --surface: rgba(255, 255, 255, 0.9);
+        --ink: #1e132b;
+        --muted: #5a4b6d;
+        --line: rgba(124, 58, 173, 0.16);
+        --accent: #7c3aad;
+        --accent-soft: rgba(124, 58, 173, 0.08);
+        --rose: #db2777;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #110b19;
+          --surface: rgba(28, 18, 41, 0.9);
+          --ink: #f7f2fc;
+          --muted: #c2b3d4;
+          --line: rgba(192, 132, 252, 0.2);
+          --accent: #c084fc;
+          --accent-soft: rgba(192, 132, 252, 0.1);
+          --rose: #f472b6;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background:
+          radial-gradient(900px 420px at 10% 0%, rgba(124, 58, 173, 0.12), transparent 55%),
+          radial-gradient(800px 400px at 95% 15%, rgba(219, 39, 119, 0.08), transparent 55%),
+          var(--bg);
+        color: var(--muted);
+        line-height: 1.65;
+        font-size: 15px;
+      }
+      header {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 20px 20px 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        font-weight: 800;
+        font-size: 20px;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .brand span {
+        color: var(--rose);
+      }
+      .nav-links {
+        display: flex;
+        gap: 14px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .nav-links a {
+        color: var(--ink);
+        text-decoration: none;
+        padding: 6px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+      }
+      main {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 16px 20px 56px;
+        display: grid;
+        gap: 20px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 28px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--accent-soft);
+        color: var(--accent);
+        margin-bottom: 10px;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: clamp(24px, 3vw, 32px);
+        line-height: 1.2;
+        color: var(--ink);
+      }
+      h2 {
+        margin: 24px 0 8px;
+        font-size: 18px;
+        color: var(--ink);
+      }
+      h2:first-child {
+        margin-top: 0;
+      }
+      p {
+        margin: 8px 0;
+      }
+      ul {
+        margin: 8px 0;
+        padding-left: 20px;
+      }
+      li {
+        margin: 6px 0;
+      }
+      strong {
+        color: var(--ink);
+      }
+      a {
+        color: var(--accent);
+      }
+      .highlights {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-top: 18px;
+      }
+      .highlight-box {
+        padding: 14px;
+        border-radius: 12px;
+        background: var(--accent-soft);
+        border: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .contact-box {
+        margin-top: 16px;
+        padding: 16px;
+        border-radius: 12px;
+        background: var(--accent-soft);
+        border: 1px solid var(--line);
+      }
+      footer {
+        font-size: 12px;
+        color: var(--muted);
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Lon<span>Sa</span></a>
+      <nav class="nav-links">
+        <a href="/">Home</a>
+        <a href="/login">Staff Login</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="card">
+        <span class="badge">Official Privacy Policy &middot; Last updated: December 2, 2026</span>
+        <h1>LonSa Privacy Policy</h1>
+        <p>
+          This Privacy Policy explains how <strong>LonSa</strong> (accessible at
+          <a href="https://lonsa.in">https://lonsa.in</a>) collects, encrypts, uses, shares, and protects information
+          when salons, staff members, and their customers use our salon CRM platform and Meta WhatsApp Business Cloud API
+          integration.
+        </p>
+        <div class="highlights">
+          <div class="highlight-box">
+            <strong>AES-256-GCM Token Encryption</strong><br />
+            WhatsApp Cloud API access tokens are encrypted at the application layer prior to storage in Supabase.
+          </div>
+          <div class="highlight-box">
+            <strong>Official WhatsApp Cloud API</strong><br />
+            Used strictly for bookings, appointment reminders, invoices, and opt-in customer notifications.
+          </div>
+          <div class="highlight-box">
+            <strong>User Data Deletion Support</strong><br />
+            Salons and customers can disconnect credentials anytime or request full data erasure within 30 days.
+          </div>
+        </div>
+      </section>
+
+      <article class="card">
+        <h2>1. Introduction</h2>
+        <p>
+          LonSa provides a multi-branch salon management and customer relationship management (CRM) Software-as-a-Service
+          (SaaS) platform at <strong>https://lonsa.in</strong>. Our platform helps salons manage appointments,
+          point-of-sale (POS) billing, staff attendance and payroll, inventory, membership loyalty tiers, and official
+          WhatsApp customer communication.
+        </p>
+        <p>
+          By accessing LonSa or connecting a WhatsApp Business Account through our service, you agree to the practices
+          described in this Privacy Policy.
+        </p>
+
+        <h2>2. Information We Collect</h2>
+        <p>Depending on how you interact with LonSa, we collect and process:</p>
+        <ul>
+          <li>
+            <strong>Salon &amp; Business Account Information:</strong> Salon name, branch locations, business phone
+            numbers, GST billing settings, owner/staff names, permission roles, and login credentials.
+          </li>
+          <li>
+            <strong>Customer &amp; Booking Information:</strong> Customer names, phone numbers, optional email
+            addresses, appointment history, stylist preferences, loyalty tiers, and POS invoice records.
+          </li>
+          <li>
+            <strong>WhatsApp Integration &amp; Messaging Metadata:</strong> Meta WhatsApp Business Account (WABA) IDs,
+            Phone Number IDs, approved message templates, outbound delivery/read statuses, inbound webhook replies sent to
+            a connected salon business number, and encrypted Cloud API access tokens.
+          </li>
+          <li>
+            <strong>Technical &amp; Security Logs:</strong> Essential request timestamps, workspace identifiers, and error
+            diagnostics used to maintain uptime and prevent unauthorized access.
+          </li>
+        </ul>
+
+        <h2>3. WhatsApp Integration &amp; Meta Platform Data</h2>
+        <p>
+          LonSa connects to Meta&apos;s official <strong>WhatsApp Cloud API</strong>. When an authorized salon connects
+          its WhatsApp Business Account:
+        </p>
+        <ul>
+          <li>
+            Messages and approved WhatsApp templates are sent through Meta Graph API solely on behalf of that salon.
+          </li>
+          <li>
+            Incoming webhook notifications from Meta (customer replies and delivery receipts) are routed exclusively to
+            that salon&apos;s authenticated CRM workspace.
+          </li>
+          <li>
+            LonSa does <strong>not</strong> access personal consumer WhatsApp accounts, does <strong>not</strong> sell
+            or harvest phone numbers, and uses Meta Platform Data strictly for authorized salon customer communication.
+          </li>
+        </ul>
+
+        <h2>4. How We Use Information</h2>
+        <ul>
+          <li>Managing salon appointments, walk-in queues, loyalty benefits, and GST-compliant POS invoicing.</li>
+          <li>Sending transactional WhatsApp confirmations, booking reminders, receipts, and opt-in marketing templates.</li>
+          <li>Operating staff scheduling, attendance, payroll summaries, and inventory KPIs for the salon organization.</li>
+          <li>Enforcing multi-tenant isolation, role-based access control, and security monitoring.</li>
+        </ul>
+
+        <h2>5. Data Sharing &amp; Third-Party Processors</h2>
+        <p>
+          LonSa does <strong>not</strong> sell, rent, or trade personal data or WhatsApp messaging data to third-party
+          advertisers or brokers. Data is processed only by core service infrastructure required to operate the platform:
+        </p>
+        <ul>
+          <li>
+            <strong>Meta Platforms, Inc. (WhatsApp Business Platform):</strong> Processes outbound messages, templates,
+            and webhook status updates via Meta Graph API under Meta&apos;s Privacy Policy and WhatsApp Business Terms.
+          </li>
+          <li>
+            <strong>Supabase &amp; Cloud Hosting Infrastructure:</strong> Stores salon workspace records and encrypted
+            integration settings in managed PostgreSQL databases and serves application APIs under strict access controls.
+          </li>
+          <li>
+            <strong>Legal Compliance:</strong> Disclosed only when required by valid court order or applicable law.
+          </li>
+        </ul>
+
+        <h2>6. Data Security &amp; Credential Encryption</h2>
+        <ul>
+          <li>
+            <strong>Application-Layer AES-256-GCM Encryption:</strong> User and salon WhatsApp Cloud API access tokens
+            stored in Supabase are encrypted at the application layer using authenticated
+            <strong>AES-256-GCM</strong> encryption (unique random 96-bit IVs and authentication tags) prior to database
+            storage and are never exposed in plaintext to unauthorized users.
+          </li>
+          <li>
+            <strong>Encryption in Transit &amp; at Rest:</strong> All communications between browsers, LonSa APIs,
+            Supabase, and Meta Graph API occur over HTTPS / TLS, alongside provider-level database encryption at rest.
+          </li>
+          <li>
+            <strong>Organization Isolation:</strong> Queries and credentials are strictly scoped by workspace
+            organization ID and role-based permissions.
+          </li>
+        </ul>
+
+        <h2>7. Data Retention &amp; User Data Deletion</h2>
+        <p>
+          We retain salon records only while the organization&apos;s account remains active or as required by applicable
+          statutory tax and GST recordkeeping laws.
+        </p>
+        <p><strong>How to Disconnect or Request User Data Deletion:</strong></p>
+        <ul>
+          <li>
+            <strong>Self-Service Token Removal:</strong> Salon administrators can remove or rotate stored WhatsApp Cloud
+            API credentials immediately in <strong>Settings &rarr; WhatsApp Integration</strong>, or revoke permissions in
+            Meta Business Settings.
+          </li>
+          <li>
+            <strong>Customer Opt-Out:</strong> End-customers can stop WhatsApp messages anytime by replying
+            <code>STOP</code> or asking the salon to remove their profile.
+          </li>
+          <li>
+            <strong>Deletion Requests:</strong> Email
+            <a href="mailto:privacy@lonsa.in">privacy@lonsa.in</a> or
+            <a href="mailto:support@lonsa.in">support@lonsa.in</a> with subject
+            <em>&ldquo;Data Deletion Request&rdquo;</em> and your registered salon name or phone number. Verified requests
+            are permanently deleted from active systems within <strong>30 days</strong> unless legal retention applies.
+          </li>
+        </ul>
+
+        <h2>8. Policy Updates &amp; Contact Us</h2>
+        <p>
+          We may update this Privacy Policy periodically as our platform or Meta Platform requirements evolve. Any updates
+          will be posted on this page with an updated effective date.
+        </p>
+        <div class="contact-box">
+          <strong>LonSa Privacy &amp; Support</strong><br />
+          Website: <a href="https://lonsa.in">https://lonsa.in</a><br />
+          Privacy Policy URL: <a href="https://lonsa.in/privacy-policy">https://lonsa.in/privacy-policy</a><br />
+          Email: <a href="mailto:privacy@lonsa.in">privacy@lonsa.in</a> &middot;
+          <a href="mailto:support@lonsa.in">support@lonsa.in</a>
+        </div>
+      </article>
+
+      <footer>
+        &copy; 2026 LonSa &middot; Public Privacy Policy (No login required) &middot;
+        <a href="/">Home</a> &middot; <a href="/login">Staff Login</a>
+      </footer>
+    </main>
+  </body>
+</html>

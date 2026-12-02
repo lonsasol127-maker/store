@@ -4,6 +4,7 @@ import { getOrgWhatsAppRuntime, isOrgWhatsAppConfigured } from '../config/whatsa
 import { buildCoreSalonTemplates, extractTemplateVarIndices } from '../config/whatsappTemplates.js';
 import { toWhatsAppE164 } from '../lib/phoneE164.js';
 import { buildSalonGuestUrl } from '../lib/salonGuestUrl.js';
+import { encryptSecret } from '../lib/secretBox.js';
 import * as whatsappCloudClient from '../lib/whatsappCloudClient.js';
 import * as whatsappMessageModel from '../models/whatsappMessageModel.js';
 import * as crmModel from '../models/crmModel.js';
@@ -627,7 +628,8 @@ export async function saveOrgWhatsAppIntegration(orgId, body) {
   const patch = {};
   for (const key of allowed) {
     if (body?.[key] !== undefined) {
-      patch[key] = String(body[key] ?? '').trim();
+      const val = String(body[key] ?? '').trim();
+      patch[key] = key === 'cloudToken' ? encryptSecret(val) : val;
     }
   }
   await crmModel.mergeOrgWhatsappSettings(orgId, patch);

@@ -1,9 +1,10 @@
 import { getOrganizationRow } from '../models/crmModel.js';
+import { decryptSecret } from '../lib/secretBox.js';
 import { getWhatsAppConfig } from './whatsapp.js';
 
 /**
  * Resolved Meta Cloud API credentials for one salon (org).
- * Each org stores phoneNumberId, wabaId, cloudToken in organization.settings.whatsapp.
+ * Each org stores phoneNumberId, wabaId, and encrypted cloudToken in organization.settings.whatsapp.
  * Platform env supplies defaults for legacy single-tenant and shared webhook verify token.
  */
 export async function getOrgWhatsAppRuntime(orgId) {
@@ -15,7 +16,7 @@ export async function getOrgWhatsAppRuntime(orgId) {
       org?.settings?.whatsapp && typeof org.settings.whatsapp === 'object' ? org.settings.whatsapp : {};
   }
 
-  const orgToken = String(wa.cloudToken ?? '').trim();
+  const orgToken = decryptSecret(wa.cloudToken);
   const orgPhone = String(wa.phoneNumberId ?? '').trim();
   const orgWaba = String(wa.wabaId ?? '').trim();
 
