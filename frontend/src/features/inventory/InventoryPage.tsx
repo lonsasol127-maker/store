@@ -1,3 +1,4 @@
+import { KpiCard } from '@/components/KpiCard';
 import { SearchField } from '@/components/ui/SearchField';
 import { useMemo, useState } from 'react';
 import { Card } from '@/components/Card';
@@ -5,11 +6,13 @@ import { PageHeader } from '@/components/PageHeader';
 import { AddCatalogItemModal, type CatalogProductEdit } from '@/features/catalog/AddCatalogItemModal';
 import { Modal } from '@/components/ui/Modal';
 import { PageError, PageLoading } from '@/components/ui/PageState';
+import { useTheme } from '@/context/ThemeContext';
 import { useTenant } from '@/context/TenantContext';
 import { useFetch } from '@/hooks/useFetch';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
-import { PackagePlus, Pencil, Trash2 } from 'lucide-react';
+import { kpiAccentFor } from '@/lib/kpiTints';
+import { Boxes, IndianRupee, PackagePlus, PackageX, Pencil, Trash2, TriangleAlert } from 'lucide-react';
 
 type Product = CatalogProductEdit;
 
@@ -27,6 +30,8 @@ function stockLabel(status: ReturnType<typeof stockStatus>) {
 
 export function InventoryPage() {
   const { ready, role } = useTenant();
+  const { resolved } = useTheme();
+  const isDark = resolved === 'dark';
   const canManage = role === 'owner' || role === 'manager';
   const [reloadKey, setReloadKey] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
@@ -34,6 +39,7 @@ export function InventoryPage() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>('all');
   const [q, setQ] = useState('');
 
   const { data, loading, error } = useFetch<{
@@ -80,18 +86,24 @@ export function InventoryPage() {
   const products = useMemo(() => {
     if (!data) return [];
     const needle = q.trim().toLowerCase();
-    if (!needle) return data.products;
-    return data.products.filter(
-      (p) =>
+    return data.products.filter((p) => {
+      if (stockFilter === 'low' && !(p.stock < p.min)) return false;
+      if (stockFilter === 'out' && !(p.stock <= 0)) return false;
+      if (!needle) return true;
+      return (
         p.name.toLowerCase().includes(needle) ||
         p.sku.toLowerCase().includes(needle) ||
         p.category.toLowerCase().includes(needle) ||
-        (p.supplier ?? '').toLowerCase().includes(needle),
-    );
-  }, [data, q]);
+        (p.supplier ?? '').toLowerCase().includes(needle)
+      );
+    });
+  }, [data, q, stockFilter]);
 
   if (loading) return <PageLoading label="Loading inventory…" />;
   if (error || !data) return <PageError>Could not load inventory.</PageError>;
+
+  const outOfStockCount = data.products.filter((p) => p.stock <= 0).length;
+  const totalUnits = data.products.reduce((s, p) => s + Math.max(0, p.stock), 0);
 
   return (
     <div>
@@ -108,13 +120,78 @@ export function InventoryPage() {
         }
       />
 
-      <div className="page-search-row">
-        <SearchField
-          value={q}
-          onChange={setQ}
-          placeholder="Search product, SKU, supplier…"
-          aria-label="Search inventory"
+      <div className="dash-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-5 stagger">
+        <KpiCard
+          label="SKUs tracked"
+          value={String(data.products.length)}
+          numericValue={data.products.length}
+          formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
+          sub={`${totalUnits.toLocaleString('en-IN')} total units`}
+          icon={Boxes}
+          tint="revenue"
+          color={kpiAccentFor('revenue', isDark)}
         />
+        <KpiCard
+          label="Stock value"
+          value={inr(data.stockValue)}
+          numericValue={data.stockValue}
+          formatValue={(n) => inr(Math.round(n))}
+          sub="At unit cost"
+          icon={IndianRupee}
+          tint="bookings"
+          color={kpiAccentFor('bookings', isDark)}
+        />
+        <KpiCard
+          label="Low stock"
+          value={String(data.lowStock.length)}
+          numericValue={data.lowStock.length}
+          formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
+          sub="Below minimum level"
+          icon={TriangleAlert}
+          tint="noShow"
+          color={kpiAccentFor('noShow', isDark)}
+        />
+        <KpiCard
+          label="Out of stock"
+          value={String(outOfStockCount)}
+          numericValue={outOfStockCount}
+          formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
+          sub={outOfStockCount > 0 ? 'Needs immediate restock' : 'All items available'}
+          icon={PackageX}
+          tint="customers"
+          color={kpiAccentFor('customers', isDark)}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="w-full sm:w-80">
+          <SearchField
+            value={q}
+            onChange={setQ}
+            placeholder="Search product, SKU, supplier…"
+            aria-label="Search inventory"
+          />
+        </div>
+        <div className="tabs flex gap-1" role="tablist" aria-label="Stock status filter">
+          {(
+            [
+              ['all', `All (${data.products.length})`],
+              ['low', `Low stock (${data.lowStock.length})`],
+              ['out', `Out of stock (${outOfStockCount})`],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={stockFilter === key}
+              className={stockFilter === key ? 'on' : ''}
+              onClick={() => setStockFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {data.lowStock.length ? (

@@ -1,10 +1,12 @@
 import * as crmModel from '../models/crmModel.js';
 
 function tierAfterVisit(customer, visits, spend) {
-  if (visits >= 10 || spend >= 50000) return 'VIP';
-  if (visits >= 3) return 'Regular';
-  if (visits >= 1 && customer.tier === 'New') return 'Regular';
-  return customer.tier ?? 'New';
+  if (spend >= 15000 || visits >= 12) return 'Platinum';
+  if (spend >= 6000 || visits >= 6) return 'Gold';
+  if (spend >= 2000 || visits >= 3) return 'Silver';
+  return customer.tier && ['Platinum', 'Gold', 'Silver'].includes(customer.tier)
+    ? customer.tier
+    : 'New';
 }
 
 export async function resolveCustomerForSale(orgId, { customerId, phone } = {}) {

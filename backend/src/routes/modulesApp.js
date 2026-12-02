@@ -207,6 +207,17 @@ modulesApp.get(
   }),
 );
 
+modulesApp.get(
+  `${API_PREFIX}/customers/:id/history`,
+  asyncHandler(async (req, res) => {
+    try {
+      res.json(await customerService.getCustomerHistory(req.context.orgId, req.params.id));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not load customer history' } });
+    }
+  }),
+);
+
 modulesApp.patch(
   `${API_PREFIX}/customers/:id`,
   requireManagerOrOwner,

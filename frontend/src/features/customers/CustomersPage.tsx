@@ -6,6 +6,10 @@ import { Modal } from '@/components/ui/Modal';
 import { PageError, PageLoading } from '@/components/ui/PageState';
 import { SearchField } from '@/components/ui/SearchField';
 import { useTenant } from '@/context/TenantContext';
+import {
+  CustomerProfileDrawer,
+  type CustomerSummaryRow,
+} from '@/features/customers/CustomerProfileDrawer';
 import { CustomerQuickForm, type CustomerFormValues } from '@/features/customers/CustomerQuickForm';
 import { CustomerWhatsAppModal } from '@/features/customers/CustomerWhatsAppModal';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -16,12 +20,10 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  CalendarPlus,
+  ChevronRight,
   Download,
-  Mail,
   MessageCircle,
   Pencil,
-  Phone,
   Sparkles,
   Trash2,
   UserRoundPlus,
@@ -31,24 +33,39 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 
-type Customer = CustomerFormValues & {
-  visits: number;
-  spend: number;
-  lastVisitDays: number | null;
-  branch: string;
-  tier?: string;
-  favourite?: string;
-};
+type Customer = CustomerFormValues & CustomerSummaryRow;
 
-type SegmentKey = 'all' | 'regulars' | 'new' | 'at_risk';
+type SegmentKey = 'all' | 'platinum' | 'gold' | 'silver' | 'new' | 'at_risk';
 type SortKey = 'spend' | 'visits' | 'lastVisitDays';
 
 const SEGMENTS: { key: SegmentKey; label: string }[] = [
   { key: 'all', label: 'All' },
-  { key: 'regulars', label: 'Regulars' },
+  { key: 'platinum', label: 'Platinum' },
+  { key: 'gold', label: 'Gold' },
+  { key: 'silver', label: 'Silver' },
   { key: 'new', label: 'New' },
   { key: 'at_risk', label: 'At risk' },
 ];
+
+function salonTier(c: Customer): 'Platinum' | 'Gold' | 'Silver' | 'New' {
+  if (c.spend >= 15000 || c.visits >= 12 || c.tier === 'Platinum') return 'Platinum';
+  if (c.spend >= 6000 || c.visits >= 6 || c.tier === 'Gold') return 'Gold';
+  if (c.spend >= 2000 || c.visits >= 3 || c.tier === 'Silver') return 'Silver';
+  return 'New';
+}
+
+function tierBadgeStyle(tier: 'Platinum' | 'Gold' | 'Silver' | 'New') {
+  switch (tier) {
+    case 'Platinum':
+      return { background: 'rgba(var(--accent-2-rgb), 0.16)', color: 'var(--violet)' };
+    case 'Gold':
+      return { background: 'rgba(245, 158, 122, 0.22)', color: '#d97706' };
+    case 'Silver':
+      return { background: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--sky)' };
+    default:
+      return undefined;
+  }
+}
 
 export function CustomersPage() {
   const navigate = useNavigate();
@@ -60,7 +77,7 @@ export function CustomersPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [reloadKey, setReloadKey] = useState(0);
   const [showAdd, setShowAdd] = useState(false);
-  const [profileTarget, setProfileTarget] = useState<Customer | null>(null);
+  const [drawerCustomer, setDrawerCustomer] = useState<Customer | null>(null);
   const [editTarget, setEditTarget] = useState<Customer | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -82,13 +99,18 @@ export function CustomersPage() {
   const segmentCounts = useMemo(() => {
     const counts: Record<SegmentKey, number> = {
       all: allCustomers.length,
-      regulars: 0,
+      platinum: 0,
+      gold: 0,
+      silver: 0,
       new: 0,
       at_risk: 0,
     };
     for (const c of allCustomers) {
       if (c.lastVisitDays != null && c.lastVisitDays >= 60) counts.at_risk += 1;
-      if (c.visits >= 3) counts.regulars += 1;
+      const tier = salonTier(c);
+      if (tier === 'Platinum') counts.platinum += 1;
+      else if (tier === 'Gold') counts.gold += 1;
+      else if (tier === 'Silver') counts.silver += 1;
       else counts.new += 1;
     }
     return counts;
@@ -100,9 +122,7 @@ export function CustomersPage() {
         ? allCustomers
         : segment === 'at_risk'
           ? allCustomers.filter((c) => c.lastVisitDays != null && c.lastVisitDays >= 60)
-          : segment === 'regulars'
-            ? allCustomers.filter((c) => c.visits >= 3)
-            : allCustomers.filter((c) => c.visits < 3);
+          : allCustomers.filter((c) => salonTier(c).toLowerCase() === segment);
 
     return [...base].sort((a, b) => {
       const av = sortBy === 'lastVisitDays' ? (a.lastVisitDays ?? -1) : a[sortBy];
@@ -155,17 +175,19 @@ export function CustomersPage() {
 
   function exportExcel(rows: Customer[], fileTag: string) {
     const dataRows = rows.map((c) => {
+      const tier = salonTier(c);
       const isWinBack = c.lastVisitDays != null && c.lastVisitDays >= 60;
       return {
         Name: c.name,
         Phone: c.phone,
         Email: c.email ?? '',
+        Tier: tier,
         Visits: c.visits,
         'Lifetime Value (INR)': c.spend,
         'Last Visit (Days Ago)': c.lastVisitDays ?? '',
         'Home Branch': c.branch,
         Favourite: c.favourite ?? '',
-        Status: isWinBack ? 'Win-back' : c.visits >= 3 ? 'Regular' : 'New',
+        Status: isWinBack ? 'Win-back' : tier,
       };
     });
 
@@ -174,6 +196,7 @@ export function CustomersPage() {
       { wch: 22 },
       { wch: 16 },
       { wch: 26 },
+      { wch: 12 },
       { wch: 8 },
       { wch: 20 },
       { wch: 20 },
@@ -205,6 +228,7 @@ export function CustomersPage() {
       next.delete(deleteTarget.id);
       return next;
     });
+    if (drawerCustomer?.id === deleteTarget.id) setDrawerCustomer(null);
     setDeleteTarget(null);
     refresh();
   }
@@ -391,21 +415,23 @@ export function CustomersPage() {
                     </button>
                   </th>
                   <th>Branch</th>
-                  <th>Status</th>
-                  {canManage ? <th className="tbl-th-actions">Actions</th> : null}
+                  <th>Tier</th>
+                  <th className="tbl-th-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredCustomers.map((c) => {
                   const checked = selectedIds.has(c.id);
+                  const tier = salonTier(c);
                   const atRisk = c.lastVisitDays != null && c.lastVisitDays >= 60;
-                  const regular = !atRisk && c.visits >= 3;
                   return (
                     <tr
                       key={c.id}
+                      className="cursor-pointer"
                       style={checked ? { background: 'rgba(var(--accent-rgb), 0.065)' } : undefined}
+                      onClick={() => setDrawerCustomer(c)}
                     >
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           aria-label={`Select ${c.name}`}
@@ -415,17 +441,13 @@ export function CustomersPage() {
                         />
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85"
-                          onClick={() => setProfileTarget(c)}
-                        >
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <Avatar name={c.name} size={34} />
                           <div className="min-w-0">
                             <div className="font-semibold text-ink truncate">{c.name}</div>
                             {c.email ? <div className="text-[11.5px] text-muted truncate">{c.email}</div> : null}
                           </div>
-                        </button>
+                        </div>
                       </td>
                       <td>
                         <span className="tbl-mono text-secondary">{c.phone}</span>
@@ -439,64 +461,71 @@ export function CustomersPage() {
                         {c.branch}
                       </td>
                       <td>
-                        {atRisk ? (
-                          <span
-                            className="chip text-[11px] inline-flex items-center gap-1"
-                            style={{ background: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--sky)' }}
-                          >
-                            <Sparkles size={11} />
-                            Win-back
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="chip text-[11px] font-semibold" style={tierBadgeStyle(tier)}>
+                            {tier}
                           </span>
-                        ) : regular ? (
-                          <span
-                            className="chip text-[11px] inline-flex items-center gap-1"
-                            style={{ background: 'rgba(var(--accent-2-rgb), 0.14)', color: 'var(--violet)' }}
-                          >
-                            Regular
-                          </span>
-                        ) : (
-                          <span className="chip-status text-[10.5px]">New</span>
-                        )}
+                          {atRisk ? (
+                            <span
+                              className="chip text-[10.5px] inline-flex items-center gap-1"
+                              style={{ background: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--hot)' }}
+                            >
+                              <Sparkles size={10} />
+                              Win-back
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
-                      {canManage ? (
-                        <td className="tbl-td-actions">
-                          <div className="tbl-actions">
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              title="Send WhatsApp"
-                              aria-label={`Message ${c.name}`}
-                              onClick={() => {
-                                setSelectedIds(new Set([c.id]));
-                                setShowWaModal(true);
-                              }}
-                            >
-                              <MessageCircle size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              title="Edit"
-                              aria-label={`Edit ${c.name}`}
-                              onClick={() => setEditTarget(c)}
-                            >
-                              <Pencil size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn icon-btn-danger"
-                              title="Delete"
-                              aria-label={`Delete ${c.name}`}
-                              onClick={() => {
-                                setDeleteError(null);
-                                setDeleteTarget(c);
-                              }}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </td>
-                      ) : null}
+                      <td className="tbl-td-actions" onClick={(e) => e.stopPropagation()}>
+                        <div className="tbl-actions">
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="Send WhatsApp"
+                            aria-label={`Message ${c.name}`}
+                            onClick={() => {
+                              setSelectedIds(new Set([c.id]));
+                              setShowWaModal(true);
+                            }}
+                          >
+                            <MessageCircle size={15} />
+                          </button>
+                          {canManage ? (
+                            <>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title="Edit"
+                                aria-label={`Edit ${c.name}`}
+                                onClick={() => setEditTarget(c)}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-btn icon-btn-danger"
+                                title="Delete"
+                                aria-label={`Delete ${c.name}`}
+                                onClick={() => {
+                                  setDeleteError(null);
+                                  setDeleteTarget(c);
+                                }}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="View history"
+                            aria-label={`View ${c.name} history`}
+                            onClick={() => setDrawerCustomer(c)}
+                          >
+                            <ChevronRight size={15} />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -506,115 +535,24 @@ export function CustomersPage() {
         )}
       </Card>
 
-      <Modal
-        open={!!profileTarget}
-        onClose={() => setProfileTarget(null)}
-        title="Customer profile"
-        size="sm"
-      >
-        {profileTarget ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <Avatar name={profileTarget.name} size={46} />
-              <div className="min-w-0 flex-1">
-                <div className="font-display font-bold text-[17px] text-ink truncate">
-                  {profileTarget.name}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 mt-1">
-                  <span className="chip-status text-[11px]">
-                    {profileTarget.lastVisitDays != null && profileTarget.lastVisitDays >= 60
-                      ? 'Win-back'
-                      : profileTarget.visits >= 3
-                        ? 'Regular'
-                        : 'New'}
-                  </span>
-                  <span className="text-[12px] text-muted">{profileTarget.branch}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border border-line bg-bg-glass p-2.5">
-                <div className="text-[15px] font-bold text-ink tabular-nums">
-                  {profileTarget.visits}
-                </div>
-                <div className="text-[10.5px] text-muted">Visits</div>
-              </div>
-              <div className="rounded-xl border border-line bg-bg-glass p-2.5">
-                <div className="text-[15px] font-bold text-ink tabular-nums">
-                  {inr(profileTarget.spend)}
-                </div>
-                <div className="text-[10.5px] text-muted">Lifetime value</div>
-              </div>
-              <div className="rounded-xl border border-line bg-bg-glass p-2.5">
-                <div className="text-[15px] font-bold text-ink tabular-nums">
-                  {profileTarget.lastVisitDays != null ? `${profileTarget.lastVisitDays}d` : '—'}
-                </div>
-                <div className="text-[10.5px] text-muted">Last visit</div>
-              </div>
-            </div>
-
-            <div className="space-y-1.5 text-[12.5px] text-secondary panel-inset">
-              <div className="flex items-center gap-2">
-                <Phone size={14} className="text-muted shrink-0" />
-                <span className="font-mono text-ink">{profileTarget.phone}</span>
-              </div>
-              {profileTarget.email ? (
-                <div className="flex items-center gap-2">
-                  <Mail size={14} className="text-muted shrink-0" />
-                  <span className="truncate">{profileTarget.email}</span>
-                </div>
-              ) : null}
-              {profileTarget.favourite && profileTarget.favourite !== '—' ? (
-                <div className="text-[12px] text-muted pt-1">
-                  Favourite service: <span className="font-semibold text-ink">{profileTarget.favourite}</span>
-                </div>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                className="btn-primary flex-1 gap-1.5"
-                onClick={() => {
-                  const targetId = profileTarget.id;
-                  setProfileTarget(null);
-                  setSelectedIds(new Set([targetId]));
-                  setShowWaModal(true);
-                }}
-              >
-                <MessageCircle size={15} />
-                WhatsApp
-              </button>
-              <button
-                type="button"
-                className="btn-ghost flex-1 gap-1.5"
-                onClick={() => {
-                  setProfileTarget(null);
-                  navigate('/calendar?book=1');
-                }}
-              >
-                <CalendarPlus size={15} />
-                Book slot
-              </button>
-              {canManage ? (
-                <button
-                  type="button"
-                  className="btn-ghost gap-1.5"
-                  onClick={() => {
-                    const c = profileTarget;
-                    setProfileTarget(null);
-                    setEditTarget(c);
-                  }}
-                >
-                  <Pencil size={14} />
-                  Edit
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-      </Modal>
+      <CustomerProfileDrawer
+        customer={drawerCustomer}
+        canManage={canManage}
+        onClose={() => setDrawerCustomer(null)}
+        onWhatsApp={(target) => {
+          setSelectedIds(new Set([target.id]));
+          setShowWaModal(true);
+        }}
+        onBook={() => {
+          setDrawerCustomer(null);
+          navigate('/calendar?book=1');
+        }}
+        onEdit={(target) => {
+          setDrawerCustomer(null);
+          const match = allCustomers.find((c) => c.id === target.id);
+          if (match) setEditTarget(match);
+        }}
+      />
 
       <CustomerWhatsAppModal
         open={showWaModal}
