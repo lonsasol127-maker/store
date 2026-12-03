@@ -257,8 +257,8 @@ export function PlatformServiceSuggestionsPage() {
       {message ? <p className="text-sm font-semibold text-sky2 mb-3">{message}</p> : null}
 
       <form onSubmit={(e) => void save(e)}>
-        <div className="smart-link-triple">
-          <aside className="smart-link-aside smart-link-aside--banners">
+        <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4 items-start mt-2">
+          <aside className="lg:sticky lg:top-3">
             <Card className="smart-link-aside-card p-3">
               <h2 className="smart-link-aside-title mb-2">Main categories</h2>
               <div className="flex gap-1 mb-3">
@@ -305,8 +305,8 @@ export function PlatformServiceSuggestionsPage() {
             </Card>
           </aside>
 
-          <div className="smart-link-triple-main min-w-0">
-            <Card className="p-5">
+          <div className="min-w-0">
+            <Card className="p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3 mb-4 pb-3 border-b border-line">
                 <div>
                   <h2 className="text-[15px] font-semibold text-ink mb-1">{mainLabel}</h2>
@@ -416,7 +416,7 @@ function SuggestionRowFields({
   setRows: Dispatch<SetStateAction<SuggestionRow[]>>;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
       <input
         type="number"
         className="inp !h-9 text-sm"
