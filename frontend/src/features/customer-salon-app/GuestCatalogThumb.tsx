@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 type Props = {
   imageUrl?: string | null;
   label: string;
@@ -5,9 +7,15 @@ type Props = {
   imgClassName?: string;
 };
 
-/** DB image only — no stock photo fallbacks. */
+/** DB image with graceful monogram fallback if missing or broken. */
 export function GuestCatalogThumb({ imageUrl, label, className = '', imgClassName = 'photo-img loaded' }: Props) {
-  if (imageUrl) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [imageUrl]);
+
+  if (imageUrl && !failed) {
     return (
       <img
         src={imageUrl}
@@ -16,6 +24,7 @@ export function GuestCatalogThumb({ imageUrl, label, className = '', imgClassNam
         decoding="async"
         className={imgClassName}
         style={{ objectFit: 'cover', width: '100%', height: '100%' }}
+        onError={() => setFailed(true)}
       />
     );
   }

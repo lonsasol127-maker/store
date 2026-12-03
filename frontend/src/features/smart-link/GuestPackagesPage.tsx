@@ -118,14 +118,29 @@ export function GuestPackagesPage() {
     setError(null);
     setMessage(null);
 
+    const normalizeSavedPackage = (p: GuestPackageRow, sortOrder: number): GuestPackageRow => {
+      if (p.variants.length === 0 && p.heroOfferLines.length > 0) {
+        return {
+          ...p,
+          sortOrder,
+          variants: p.heroOfferLines.map((l, idx) => ({
+            id: `offer-${idx}`,
+            name: l.label,
+            price: Number(l.priceFrom) || 0,
+          })),
+        };
+      }
+      return { ...p, sortOrder };
+    };
+
     const savedRows = packages.filter((p) => p.title.trim());
-    let payload = savedRows.map((p, i) => ({ ...p, sortOrder: i }));
+    let payload = savedRows.map((p, i) => normalizeSavedPackage(p, i));
 
     if (mode === 'new' && draft.title.trim()) {
-      payload = [...payload, { ...draft, sortOrder: payload.length }];
+      payload = [...payload, normalizeSavedPackage(draft, payload.length)];
     } else if (mode === 'edit' && selectedIdx >= 0) {
       payload = packages
-        .map((p, i) => ({ ...p, sortOrder: i }))
+        .map((p, i) => normalizeSavedPackage(p, i))
         .filter((p) => p.title.trim());
     }
 

@@ -18,7 +18,7 @@ export function packageOfferLines(pkg: GuestPackageDto): OfferLine[] {
 
 type SlideProps = {
   pkg: GuestPackageDto;
-  onOpen: (pkg: GuestPackageDto) => void;
+  onOpen: (pkg: GuestPackageDto, optionIndex?: number) => void;
 };
 
 /** Top hero track — matches HTML “Smooth Skin Packages” slide */
@@ -56,12 +56,20 @@ export function PackageHeroSlide({ pkg, onOpen }: SlideProps) {
           <div
             key={oi}
             className="offer-strip"
-            style={oi === lines.length - 1 ? { marginBottom: 0 } : undefined}
+            style={oi === lines.length - 1 ? { marginBottom: 0, cursor: 'pointer' } : { cursor: 'pointer' }}
             onClick={(e) => {
               e.stopPropagation();
-              onOpen(pkg);
+              onOpen(pkg, oi);
             }}
-            role="presentation"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                onOpen(pkg, oi);
+              }
+            }}
+            role="button"
+            tabIndex={0}
           >
             <div>
               <div className="offer-strip-txt">{line.label}</div>
@@ -128,7 +136,20 @@ export function PackageSpotlightCard({ pkg, onOpen }: SlideProps) {
           <div
             key={oi}
             className="offer-strip spotlight-offer-strip"
-            style={oi === lines.length - 1 ? { marginBottom: 0 } : undefined}
+            style={oi === lines.length - 1 ? { marginBottom: 0, cursor: 'pointer' } : { cursor: 'pointer' }}
+            role="button"
+            tabIndex={0}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen(pkg, oi);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                onOpen(pkg, oi);
+              }
+            }}
           >
             <div className="offer-strip-txt">{line.label}</div>
             <div style={{ textAlign: 'right' }}>

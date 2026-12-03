@@ -36,7 +36,7 @@ export function GuestPackageAdminPreview({
   guestUrl: string | null;
 }) {
   const pkg = toDto(row);
-  const fromPrice = row.variants[0]?.price;
+  const fromPrice = row.variants[0]?.price ?? row.heroOfferLines[0]?.priceFrom;
 
   const tabs: { id: PreviewTab; label: string; icon: typeof LayoutTemplate; on: boolean }[] = [
     { id: 'hero', label: 'Top hero', icon: LayoutTemplate, on: row.showInHero },

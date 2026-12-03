@@ -17,6 +17,8 @@ type Props = {
   slotsClosed: boolean;
   slotsLoading: boolean;
   booking: boolean;
+  onUpdateQty: (id: string, delta: number) => void;
+  onBrowseServices: () => void;
   onScheduleChange: (patch: Partial<GuestCartSchedule>) => void;
   onConfirm: () => void;
 };
@@ -31,6 +33,8 @@ export function CustomerSalonCartTab({
   slotsClosed,
   slotsLoading,
   booking,
+  onUpdateQty,
+  onBrowseServices,
   onScheduleChange,
   onConfirm,
 }: Props) {
@@ -48,7 +52,20 @@ export function CustomerSalonCartTab({
           <h1>Your cart</h1>
           <p>{branchName}</p>
         </div>
-        <p className="csa-muted-copy">Cart is empty.</p>
+        <div className="box-card csa-empty-visits" style={{ marginTop: 12 }}>
+          <p style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>Your cart is empty</p>
+          <p className="csa-muted-copy" style={{ marginTop: 6, fontSize: 12 }}>
+            Add salon services or packages from Home to book your visit.
+          </p>
+          <button
+            type="button"
+            className="csa-primary-cta"
+            style={{ marginTop: 14 }}
+            onClick={onBrowseServices}
+          >
+            Browse services
+          </button>
+        </div>
       </>
     );
   }
@@ -70,20 +87,50 @@ export function CustomerSalonCartTab({
         </span>
       </div>
 
-      {cart.map((line) => (
-        <div key={line.id} className="box-card csa-cart-line-card">
-          <div className="csa-cart-row">
-            <div className="csa-cart-thumb photo-box">
-              <GuestCatalogThumb imageUrl={line.imageUrl} label={line.name} />
-            </div>
-            <div className="csa-cart-line-body">
-              <strong>{line.name}</strong>
-              <div className="csa-muted-line">Qty {line.qty} · ~45 mins</div>
-              <div className="csa-cart-line-price">{inr(line.price * line.qty)}</div>
+      {cart.map((line) => {
+        const mins = (line.durationMinutes ?? 30) * line.qty;
+        return (
+          <div key={line.id} className="box-card csa-cart-line-card">
+            <div className="csa-cart-row">
+              <div className="csa-cart-thumb photo-box">
+                <GuestCatalogThumb imageUrl={line.imageUrl} label={line.name} />
+              </div>
+              <div className="csa-cart-line-body">
+                <strong>{line.name}</strong>
+                <div className="csa-muted-line">
+                  Qty {line.qty} · ~{mins} mins
+                </div>
+                <div className="csa-cart-line-footer">
+                  <div className="csa-cart-line-price">{inr(line.price * line.qty)}</div>
+                  <div className="mini-stepper">
+                    <button
+                      type="button"
+                      className="mini-stepper-btn"
+                      aria-label={`Decrease ${line.name} quantity`}
+                      onClick={() => onUpdateQty(line.id, -1)}
+                    >
+                      −
+                    </button>
+                    <span className="mini-stepper-qty">{line.qty}</span>
+                    <button
+                      type="button"
+                      className="mini-stepper-btn"
+                      aria-label={`Increase ${line.name} quantity`}
+                      onClick={() => onUpdateQty(line.id, 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
+
+      <button type="button" className="csa-secondary-btn" onClick={onBrowseServices}>
+        + Add more services
+      </button>
 
       <p className="csa-section-label">Preferred specialist</p>
       <div className="chip-row no-scrollbar">

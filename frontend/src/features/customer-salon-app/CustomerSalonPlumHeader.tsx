@@ -8,6 +8,7 @@ type Props = {
   wordmarkLine1?: string;
   wordmarkLine2?: string;
   searchPlaceholder?: string;
+  onSearchClick?: () => void;
   onAccountClick?: () => void;
 };
 
@@ -18,6 +19,7 @@ export function CustomerSalonPlumHeader({
   wordmarkLine1,
   wordmarkLine2,
   searchPlaceholder = "Search for 'Facials'",
+  onSearchClick,
   onAccountClick,
 }: Props) {
   const auto = brandWordmarkFromSalonName(salonName);
@@ -71,7 +73,7 @@ export function CustomerSalonPlumHeader({
         </div>
       </div>
 
-      <button type="button" className="hero-search-btn">
+      <button type="button" className="hero-search-btn" onClick={onSearchClick}>
         <Search size={16} color="#F7BDD9" strokeWidth={2} />
         <span>{searchPlaceholder}</span>
       </button>

@@ -21,6 +21,8 @@ import { CustomerRateUsSheet } from './CustomerRateUsSheet';
 import { CustomerAuthGate } from './CustomerAuthGate';
 import { CustomerCategorySheet } from './CustomerCategorySheet';
 import { CustomerPackageSheet, type GuestPackageDto } from './CustomerPackageSheet';
+import { CustomerServiceSheet, type GuestServiceDetail } from './CustomerServiceSheet';
+import { CustomerSearchSheet } from './CustomerSearchSheet';
 import { CustomerSalonCartTab } from './CustomerSalonCartTab';
 import { CustomerSalonHomeTab } from './CustomerSalonHomeTab';
 import { CustomerSalonVisitsTab } from './CustomerSalonVisitsTab';
@@ -72,6 +74,8 @@ type SalonOptions = {
     id: string;
     name: string;
     price: number;
+    category?: string | null;
+    guestCategorySlug?: string | null;
     imageUrl?: string | null;
     durationMinutes?: number;
   }[];
@@ -98,7 +102,9 @@ export function CustomerSalonApp() {
     label: string;
     subcategories?: { slug: string; label: string }[];
   } | null>(null);
-  const [packageSheet, setPackageSheet] = useState<GuestPackageDto | null>(null);
+  const [packageSheet, setPackageSheet] = useState<{ pkg: GuestPackageDto; optionIndex?: number } | null>(null);
+  const [serviceSheet, setServiceSheet] = useState<GuestServiceDetail | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [slotGroups, setSlotGroups] = useState<GuestSlotGroup[]>([]);
   const [slotsClosed, setSlotsClosed] = useState(false);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -128,9 +134,12 @@ export function CustomerSalonApp() {
   }, [options?.orgName, options?.branding?.logoUrl, salonName, isStandalone, orgSlug]);
 
   const persist = useCallback(
-    (next: CustomerSalonState) => {
-      setState(next);
-      saveCustomerSalonState(orgSlug, next);
+    (nextOrUpdater: CustomerSalonState | ((prev: CustomerSalonState) => CustomerSalonState)) => {
+      setState((prev) => {
+        const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+        saveCustomerSalonState(orgSlug, next);
+        return next;
+      });
     },
     [orgSlug],
   );
@@ -195,7 +204,8 @@ export function CustomerSalonApp() {
         const flat = res.groups.flatMap((g) => g.slots);
         const stillValid = flat.some((s) => Math.abs(s.value - state.schedule.slot) < 0.02);
         if (!stillValid && res.defaultSlot != null) {
-          persist({ ...state, schedule: { ...state.schedule, slot: res.defaultSlot } });
+          const fallbackSlot = res.defaultSlot;
+          persist((prev) => ({ ...prev, schedule: { ...prev.schedule, slot: fallbackSlot } }));
           showToast('Time updated for this specialist — review before confirming');
         }
       })
@@ -226,6 +236,11 @@ export function CustomerSalonApp() {
     [state.cart],
   );
 
+  const cartSubtotal = useMemo(
+    () => state.cart.reduce((sum, line) => sum + line.price * line.qty, 0),
+    [state.cart],
+  );
+
   const cartQtyById = useMemo(() => {
     const map: Record<string, number> = {};
     for (const line of state.cart) {
@@ -249,11 +264,11 @@ export function CustomerSalonApp() {
 
   function saveGuestProfile(profile: GuestProfile) {
     const name = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim();
-    persist({
-      ...state,
+    persist((prev) => ({
+      ...prev,
       profile,
-      customerName: name || state.customerName,
-    });
+      customerName: name || prev.customerName,
+    }));
     showToast('Profile saved.');
   }
 
@@ -278,10 +293,10 @@ export function CustomerSalonApp() {
     }
     try {
       await submitGuestVisitReview(orgSlug, state.guestToken, { appointmentId, stars });
-      persist({
-        ...state,
-        visitRatings: { ...state.visitRatings, [appointmentId]: stars },
-      });
+      persist((prev) => ({
+        ...prev,
+        visitRatings: { ...prev.visitRatings, [appointmentId]: stars },
+      }));
       showToast('Visit rating saved — thank you!');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not save rating');
@@ -289,12 +304,12 @@ export function CustomerSalonApp() {
   }
 
   function setTab(tab: CustomerTab) {
-    persist({ ...state, activeTab: tab });
+    persist((prev) => ({ ...prev, activeTab: tab }));
   }
 
   function onAuthenticated(session: GuestSessionResponse) {
-    const next: CustomerSalonState = {
-      ...state,
+    persist((prev) => ({
+      ...prev,
       authenticated: true,
       phone: session.customer.phone,
       customerId: session.customer.id,
@@ -302,56 +317,82 @@ export function CustomerSalonApp() {
       authUserId: session.customer.authUserId ?? '',
       guestToken: session.guestToken,
       appointments: mapAppointments(session.appointments),
-    };
-    persist(next);
+    }));
     showToast(`Welcome, ${session.customer.fullName}!`);
   }
 
-  function onQuickAdd(svc: {
-    id: string;
-    name: string;
-    price: number;
-    imageUrl?: string | null;
-    durationMinutes?: number;
-    packageRefId?: string;
-  }) {
-    const imageUrl =
-      svc.imageUrl ?? options?.services?.find((s) => s.id === svc.id)?.imageUrl ?? null;
-    const existing = state.cart.find((c) => c.id === svc.id);
-    let cart: CartLine[];
-    if (existing) {
-      cart = state.cart.map((c) =>
-        c.id === svc.id
-          ? {
-              ...c,
-              qty: c.qty + 1,
-              imageUrl: c.imageUrl ?? imageUrl,
-              durationMinutes: c.durationMinutes ?? svc.durationMinutes,
-              packageRefId: c.packageRefId ?? svc.packageRefId,
-            }
-          : c,
-      );
-    } else {
-      cart = [
-        ...state.cart,
-        {
-          id: svc.id,
-          name: svc.name,
-          price: svc.price,
-          qty: 1,
-          imageUrl,
-          durationMinutes: svc.durationMinutes,
-          packageRefId: svc.packageRefId,
-        },
-      ];
-    }
-    persist({ ...state, cart });
-    showToast('Added to cart');
+  function onQuickAdd(
+    svc: {
+      id: string;
+      name: string;
+      price: number;
+      imageUrl?: string | null;
+      durationMinutes?: number;
+      packageRefId?: string;
+    },
+    opts?: { openCart?: boolean },
+  ) {
+    const matched = options?.services?.find((s) => s.id === svc.id);
+    const imageUrl = svc.imageUrl ?? matched?.imageUrl ?? null;
+    const durationMinutes = svc.durationMinutes ?? matched?.durationMinutes ?? 30;
+    persist((prev) => {
+      const existing = prev.cart.find((c) => c.id === svc.id);
+      const cart: CartLine[] = existing
+        ? prev.cart.map((c) =>
+            c.id === svc.id
+              ? {
+                  ...c,
+                  qty: c.qty + 1,
+                  imageUrl: c.imageUrl ?? imageUrl,
+                  durationMinutes: c.durationMinutes ?? durationMinutes,
+                  packageRefId: c.packageRefId ?? svc.packageRefId,
+                }
+              : c,
+          )
+        : [
+            ...prev.cart,
+            {
+              id: svc.id,
+              name: svc.name,
+              price: svc.price,
+              qty: 1,
+              imageUrl,
+              durationMinutes,
+              packageRefId: svc.packageRefId,
+            },
+          ];
+      return {
+        ...prev,
+        cart,
+        activeTab: opts?.openCart ? 'cart' : prev.activeTab,
+      };
+    });
+    showToast(`Added ${svc.name} to cart`);
+  }
+
+  function updateCartQty(id: string, delta: number) {
+    let removed = false;
+    persist((prev) => {
+      const nextCart: CartLine[] = [];
+      for (const line of prev.cart) {
+        if (line.id !== id) {
+          nextCart.push(line);
+          continue;
+        }
+        const qty = line.qty + delta;
+        if (qty > 0) {
+          nextCart.push({ ...line, qty });
+        } else {
+          removed = true;
+        }
+      }
+      return { ...prev, cart: nextCart };
+    });
+    if (removed) showToast('Removed from cart');
   }
 
   function logoutGuest() {
-    const next = guestLoggedOutState(state);
-    persist(next);
+    persist((prev) => guestLoggedOutState(prev));
     setAccountOpen(false);
     showToast('Signed out');
   }
@@ -360,7 +401,7 @@ export function CustomerSalonApp() {
     if (state.cart.length === 0) return;
     if (!state.guestToken) {
       showToast('Session expired — sign in again with OTP 123456.');
-      persist({ ...state, authenticated: false, guestToken: '' });
+      persist((prev) => ({ ...prev, authenticated: false, guestToken: '' }));
       return;
     }
     setBooking(true);
@@ -371,13 +412,12 @@ export function CustomerSalonApp() {
         slot: state.schedule.slot,
         staffMemberId: state.schedule.staffMemberId || undefined,
       });
-      const merged = [...mapAppointments(result.appointments), ...state.appointments];
-      persist({
-        ...state,
+      persist((prev) => ({
+        ...prev,
         cart: [],
-        appointments: merged,
+        appointments: [...mapAppointments(result.appointments), ...prev.appointments],
         activeTab: 'appointment',
-      });
+      }));
       showToast(result.message ?? 'Booked!');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Booking failed');
@@ -459,10 +499,13 @@ export function CustomerSalonApp() {
             cartQtyById={cartQtyById}
             packageCartCountByRef={packageCartCountByRef}
             onQuickAdd={onQuickAdd}
-            onPackageOpen={(pkg) => setPackageSheet(pkg)}
+            onUpdateCartQty={updateCartQty}
+            onServiceOpen={(svc) => setServiceSheet(svc)}
+            onPackageOpen={(pkg, optionIndex) => setPackageSheet({ pkg, optionIndex })}
             onCategoryOpen={(slug, label, subcategories) =>
               setCategorySheet({ slug, label, subcategories })
             }
+            onSearchClick={() => setSearchOpen(true)}
             onAccountClick={() => setAccountOpen(true)}
           />
         </section>
@@ -492,8 +535,10 @@ export function CustomerSalonApp() {
             slotsClosed={slotsClosed}
             slotsLoading={slotsLoading}
             booking={booking}
+            onUpdateQty={updateCartQty}
+            onBrowseServices={() => setTab('home')}
             onScheduleChange={(patch) =>
-              persist({ ...state, schedule: { ...state.schedule, ...patch } })
+              persist((prev) => ({ ...prev, schedule: { ...prev.schedule, ...patch } }))
             }
             onConfirm={() => void bookFromCart()}
           />
@@ -540,12 +585,12 @@ export function CustomerSalonApp() {
 
       <CustomerPackageSheet
         open={Boolean(packageSheet)}
-        pkg={packageSheet}
+        pkg={packageSheet?.pkg ?? null}
+        initialOptionIndex={packageSheet?.optionIndex}
         onClose={() => setPackageSheet(null)}
         onAdd={(line) => {
-          onQuickAdd(line);
+          onQuickAdd(line, { openCart: true });
           setPackageSheet(null);
-          setTab('cart');
         }}
       />
 
@@ -555,10 +600,47 @@ export function CustomerSalonApp() {
         categorySlug={categorySheet?.slug ?? ''}
         categoryLabel={categorySheet?.label ?? ''}
         subcategories={categorySheet?.subcategories}
+        cartQtyById={cartQtyById}
+        cartCount={cartCount}
+        cartSubtotal={cartSubtotal}
         onClose={() => setCategorySheet(null)}
-        onAdd={(item) => {
-          onQuickAdd(item);
+        onAdd={(item) => onQuickAdd(item)}
+        onUpdateQty={updateCartQty}
+        onOpenService={(svc) => setServiceSheet(svc)}
+        onViewCart={() => {
           setCategorySheet(null);
+          setTab('cart');
+        }}
+      />
+
+      <CustomerSearchSheet
+        open={searchOpen}
+        services={options?.services ?? []}
+        cartQtyById={cartQtyById}
+        cartCount={cartCount}
+        cartSubtotal={cartSubtotal}
+        onClose={() => setSearchOpen(false)}
+        onAdd={(item) => onQuickAdd(item)}
+        onUpdateQty={updateCartQty}
+        onOpenService={(svc) => setServiceSheet(svc)}
+        onViewCart={() => {
+          setSearchOpen(false);
+          setTab('cart');
+        }}
+      />
+
+      <CustomerServiceSheet
+        open={Boolean(serviceSheet)}
+        service={serviceSheet}
+        branchName={branchName}
+        qty={serviceSheet ? (cartQtyById[serviceSheet.id] ?? 0) : 0}
+        onClose={() => setServiceSheet(null)}
+        onAdd={(svc) => onQuickAdd(svc)}
+        onUpdateQty={updateCartQty}
+        onViewCart={() => {
+          setServiceSheet(null);
+          setCategorySheet(null);
+          setSearchOpen(false);
           setTab('cart');
         }}
       />

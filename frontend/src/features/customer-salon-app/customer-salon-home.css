@@ -704,15 +704,43 @@
   font-size: 11px;
   font-weight: 800;
 }
+.csa-root .booked-card--interactive {
+  cursor: pointer;
+}
+.csa-root .booked-card--interactive:active .booked-photo-wrap {
+  transform: scale(0.98);
+}
 .csa-root .mini-stepper {
   display: inline-flex;
   align-items: center;
+  gap: 2px;
   background: linear-gradient(90deg, var(--plum-royal), var(--amethyst));
   color: var(--white);
   border-radius: 999px;
-  padding: 3.5px 12px;
+  padding: 2px 5px;
   font-size: 11px;
   font-weight: 700;
+}
+.csa-root button.mini-stepper-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+.csa-root button.mini-stepper-btn:active {
+  background: rgba(255, 255, 255, 0.22);
+}
+.csa-root .mini-stepper-qty {
+  min-width: 14px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--white);
 }
 
 .csa-root .luxe-footer {

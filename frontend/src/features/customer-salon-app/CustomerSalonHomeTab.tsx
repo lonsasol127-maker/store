@@ -3,6 +3,7 @@ import { inr } from '@/lib/format';
 import type { GuestPackageDto } from './CustomerPackageSheet';
 import { PackageHeroSlide, PackageSpotlightCard } from './CustomerGuestPackagePromo';
 import { GuestCatalogThumb } from './GuestCatalogThumb';
+import { GuestServiceAction, type GuestServiceDetail } from './CustomerServiceSheet';
 import { CustomerSalonPlumHeader } from './CustomerSalonPlumHeader';
 import { CustomerRatingRow } from './CustomerRatingRow';
 import { guestServiceRatingMeta } from './guestServiceRatings';
@@ -10,13 +11,7 @@ import { useGuestCarouselAuto } from './useGuestCarouselAuto';
 
 const HERO_AUTO_MS = 60_000;
 
-type ApiService = {
-  id: string;
-  name: string;
-  price: number;
-  imageUrl?: string | null;
-  durationMinutes?: number;
-};
+type ApiService = GuestServiceDetail;
 
 type GuestCategory = {
   slug: string;
@@ -54,12 +49,15 @@ type Props = {
     durationMinutes?: number;
     packageRefId?: string;
   }) => void;
-  onPackageOpen?: (pkg: GuestPackageDto) => void;
+  onUpdateCartQty: (id: string, delta: number) => void;
+  onServiceOpen?: (service: ApiService) => void;
+  onPackageOpen?: (pkg: GuestPackageDto, optionIndex?: number) => void;
   onCategoryOpen?: (
     slug: string,
     label: string,
     subcategories?: { slug: string; label: string }[],
   ) => void;
+  onSearchClick?: () => void;
   onAccountClick?: () => void;
   logoUrl?: string | null;
   wordmarkLine1?: string;
@@ -76,8 +74,11 @@ export function CustomerSalonHomeTab({
   cartQtyById,
   packageCartCountByRef,
   onQuickAdd,
+  onUpdateCartQty,
+  onServiceOpen,
   onPackageOpen,
   onCategoryOpen,
+  onSearchClick,
   onAccountClick,
   logoUrl,
   wordmarkLine1,
@@ -112,6 +113,7 @@ export function CustomerSalonHomeTab({
         logoUrl={logoUrl}
         wordmarkLine1={wordmarkLine1}
         wordmarkLine2={wordmarkLine2}
+        onSearchClick={onSearchClick}
         onAccountClick={onAccountClick}
       />
 
@@ -190,7 +192,7 @@ export function CustomerSalonHomeTab({
               </div>
             ))}
             {heroPackages.map((pkg) => (
-              <PackageHeroSlide key={pkg.id} pkg={pkg} onOpen={(p) => onPackageOpen?.(p)} />
+              <PackageHeroSlide key={pkg.id} pkg={pkg} onOpen={(p, idx) => onPackageOpen?.(p, idx)} />
             ))}
           </div>
         )}
@@ -283,7 +285,7 @@ export function CustomerSalonHomeTab({
         <section className="section-spotlight">
           <div ref={spotlightCarousel.trackRef} className="spotlight-track no-scrollbar">
             {spotlightPackages.map((pkg) => (
-              <PackageSpotlightCard key={`spot-${pkg.id}`} pkg={pkg} onOpen={(p) => onPackageOpen?.(p)} />
+              <PackageSpotlightCard key={`spot-${pkg.id}`} pkg={pkg} onOpen={(p, idx) => onPackageOpen?.(p, idx)} />
             ))}
           </div>
           {spotlightPackages.length > 1 ? (
@@ -321,7 +323,15 @@ export function CustomerSalonHomeTab({
                     </div>
                     {pkg.discountLabel ? <span className="pkg-green-pill">{pkg.discountLabel}</span> : null}
                   </div>
-                  <h3 className="card-title-2l">{pkg.title}</h3>
+                  <h3
+                    className="card-title-2l"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onPackageOpen?.(pkg)}
+                    onKeyDown={(e) => e.key === 'Enter' && onPackageOpen?.(pkg)}
+                  >
+                    {pkg.title}
+                  </h3>
                   {pkg.subtitle ? <p className="card-sub">{pkg.subtitle}</p> : null}
                   <button
                     type="button"
@@ -346,7 +356,19 @@ export function CustomerSalonHomeTab({
             {services.map((svc) => {
               const qty = cartQtyById[svc.id] ?? 0;
               return (
-                <article key={svc.id} className="booked-card">
+                <article
+                  key={svc.id}
+                  className="booked-card booked-card--interactive"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onServiceOpen?.(svc)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onServiceOpen?.(svc);
+                    }
+                  }}
+                >
                   <div className="booked-photo-wrap photo-box">
                     <div className="bg-photo">
                       <GuestCatalogThumb imageUrl={svc.imageUrl} label={svc.name} />
@@ -365,26 +387,20 @@ export function CustomerSalonHomeTab({
                   })()}
                   <div className="price-action-row">
                     <span className="starting-price">From {inr(svc.price)}</span>
-                    {qty > 0 ? (
-                      <div className="mini-stepper">
-                        <span>{qty}</span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="mini-add-btn"
-                        onClick={() =>
-                          onQuickAdd({
-                            id: svc.id,
-                            name: svc.name,
-                            price: svc.price,
-                            imageUrl: svc.imageUrl,
-                          })
-                        }
-                      >
-                        + Add
-                      </button>
-                    )}
+                    <GuestServiceAction
+                      qty={qty}
+                      serviceName={svc.name}
+                      onAdd={() =>
+                        onQuickAdd({
+                          id: svc.id,
+                          name: svc.name,
+                          price: svc.price,
+                          imageUrl: svc.imageUrl,
+                          durationMinutes: svc.durationMinutes,
+                        })
+                      }
+                      onUpdateQty={(delta) => onUpdateCartQty(svc.id, delta)}
+                    />
                   </div>
                 </article>
               );
