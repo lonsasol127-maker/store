@@ -19,9 +19,40 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="LonSa" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="/brand/lonsa-emblem.png" type="image/png" />
-    <link rel="apple-touch-icon" href="/brand/lonsa-emblem.png" />
+    <script>
+      (function () {
+        try {
+          window.__lonsaBip = null;
+          window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            window.__lonsaBip = e;
+            window.dispatchEvent(new CustomEvent('lonsa:bip'));
+          });
+          window.addEventListener('appinstalled', function () {
+            window.__lonsaBip = null;
+            window.dispatchEvent(new CustomEvent('lonsa:appinstalled'));
+          });
+          var m = /^\/s\/([^/?#]+)/.exec(window.location.pathname || '');
+          var manifestHref = '/manifest.webmanifest';
+          if (m && m[1]) {
+            var slug = decodeURIComponent(m[1]).trim();
+            if (slug) {
+              manifestHref = '/api/v1/public/guest/manifest.webmanifest?org=' + encodeURIComponent(slug);
+            }
+          }
+          var link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = manifestHref;
+          document.head.appendChild(link);
+          if ('serviceWorker' in navigator && (window.isSecureContext || window.location.hostname === 'localhost')) {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <noscript><link rel="manifest" href="/manifest.webmanifest" /></noscript>
+    <link rel="icon" href="/brand/icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/brand/icon-512.png" />
     <title>LonSa — AI Salon OS</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

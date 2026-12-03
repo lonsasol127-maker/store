@@ -176,10 +176,12 @@ publicApp.get(
       (branding.wordmarkLine2 || branding.wordmarkLine1 || name).replace(/\s+/g, ' ').trim().slice(0, 12) ||
       'Salon';
     const startUrl = `/s/${encodeURIComponent(slug)}`;
-    const iconSrc =
-      typeof branding.logoUrl === 'string' && branding.logoUrl.trim()
-        ? branding.logoUrl.trim()
-        : DEFAULT_GUEST_APP_SEAL;
+    const rawLogoUrl =
+      typeof branding.logoUrl === 'string' && branding.logoUrl.trim() ? branding.logoUrl.trim() : '';
+    const customLogoUrl =
+      rawLogoUrl && rawLogoUrl !== DEFAULT_GUEST_APP_SEAL && rawLogoUrl !== '/brand/lonsa-emblem.png'
+        ? rawLogoUrl
+        : '';
 
     const manifest = {
       id: startUrl,
@@ -194,9 +196,10 @@ publicApp.get(
       theme_color: '#D13095',
       orientation: 'portrait-primary',
       icons: [
-        { src: iconSrc, sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: DEFAULT_GUEST_APP_SEAL, sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: '/icons/icon-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+        ...(customLogoUrl ? [{ src: customLogoUrl, sizes: '512x512', purpose: 'any' }] : []),
       ],
     };
 
