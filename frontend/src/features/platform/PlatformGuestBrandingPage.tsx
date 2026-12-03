@@ -106,12 +106,25 @@ export function PlatformGuestBrandingPage() {
   }
 
   const wm = brandWordmarkFromSalonName(previewName);
+  const previewSalon = salons.find((s) => s.name === previewName) ?? salons[0];
 
   return (
-    <div className="smart-link-page max-w-3xl">
+    <div className="smart-link-page max-w-4xl">
       <PageHeader
         title="Guest app logo"
         subtitle="One seal for all salons. The wordmark is automatic from each salon’s organization name (e.g. THE / VARUNWALA on /s/varunwala)."
+        actions={
+          previewSalon ? (
+            <a
+              href={`/s/${previewSalon.slug}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary !h-9 text-sm"
+            >
+              Open /s/{previewSalon.slug} ↗
+            </a>
+          ) : undefined
+        }
       />
 
       {loading ? (

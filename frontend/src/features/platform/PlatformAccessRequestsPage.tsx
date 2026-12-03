@@ -1,6 +1,8 @@
 import { Card } from '@/components/Card';
 import { PageHeader } from '@/components/PageHeader';
+import { PageLoading } from '@/components/ui/PageState';
 import { apiFetch } from '@/lib/api';
+import { Building2, Check, Inbox, Mail, RefreshCw, X } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 
 type AccessRequest = {
@@ -62,61 +64,98 @@ export function PlatformAccessRequestsPage() {
     <div>
       <PageHeader
         title="New organization requests"
-        subtitle="Business owners only — approve to create their salon and OWNER login."
+        subtitle="Business owners requesting access — approve to create their salon and OWNER login."
+        actions={
+          <button type="button" className="btn-secondary !h-9 text-sm gap-1.5" onClick={() => void load()}>
+            <RefreshCw size={14} />
+            Refresh
+          </button>
+        }
       />
+
       {error ? (
         <p className="text-sm form-alert form-alert-error mb-4" role="alert">
           {error}
         </p>
       ) : null}
-      {loading ? <p className="text-sm text-muted">Loading…</p> : null}
+
+      {loading ? <PageLoading /> : null}
+
       {!loading && requests.length === 0 ? (
-        <p className="text-sm text-muted">No pending access requests.</p>
+        <Card className="p-8 text-center max-w-xl">
+          <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-bg-glass text-sky2">
+            <Inbox size={22} />
+          </span>
+          <p className="font-semibold text-ink">All caught up</p>
+          <p className="text-sm text-muted mt-1">No pending organization access requests right now.</p>
+        </Card>
       ) : null}
-      <ul className="space-y-4">
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {requests.map((r) => (
-          <li key={r.id}>
-            <Card className="p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-semibold text-ink">{r.fullName}</p>
-                <p className="text-sm text-muted">{r.email}</p>
-                {r.companyName ? <p className="text-sm text-muted mt-1">{r.companyName}</p> : null}
-                <p className="text-sm text-sky2 mt-1 font-medium">Role: Owner (new business)</p>
+          <Card key={r.id} className="p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-bg-glass font-bold text-sky2">
+                    {r.fullName.trim().charAt(0).toUpperCase() || 'O'}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink truncate">{r.fullName}</p>
+                    <p className="text-xs text-muted flex items-center gap-1 mt-0.5 truncate">
+                      <Mail size={12} className="shrink-0" />
+                      {r.email}
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full border border-line bg-bg-glass px-2.5 py-0.5 text-[11px] font-semibold text-sky2">
+                  {r.status}
+                </span>
               </div>
-              <span className="text-xs font-medium uppercase tracking-wide text-amber-700 bg-amber-50 px-2 py-1 rounded-lg">
-                {r.status}
-              </span>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+                {r.companyName ? (
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-line bg-bg-glass px-2.5 py-1 text-ink font-medium">
+                    <Building2 size={12} />
+                    {r.companyName}
+                  </span>
+                ) : null}
+                <span className="rounded-lg border border-line px-2.5 py-1">Owner (new business)</span>
+                <span>{new Date(r.createdAt).toLocaleDateString()}</span>
+              </div>
+
+              <textarea
+                className="mt-4 inp text-sm"
+                placeholder="Internal review note (optional)"
+                rows={2}
+                value={note[r.id] ?? ''}
+                onChange={(e) => onNote(e, r.id)}
+              />
             </div>
-            <textarea
-              className="mt-4 inp text-sm"
-              placeholder="Internal review note (optional)"
-              rows={2}
-              value={note[r.id] ?? ''}
-              onChange={(e) => onNote(e, r.id)}
-            />
-            <div className="mt-3 flex flex-wrap gap-2">
+
+            <div className="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={busyId === r.id}
                 onClick={() => void decide(r.id, 'approve')}
-                className="btn-primary btn-sm disabled:opacity-60"
+                className="btn-primary !h-9 text-sm gap-1.5 disabled:opacity-60"
               >
+                <Check size={15} />
                 Approve
               </button>
               <button
                 type="button"
                 disabled={busyId === r.id}
                 onClick={() => void decide(r.id, 'reject')}
-                className="btn-ghost btn-sm disabled:opacity-60"
+                className="btn-secondary !h-9 text-sm gap-1.5 text-hot disabled:opacity-60"
               >
+                <X size={15} />
                 Reject
               </button>
             </div>
-            </Card>
-          </li>
+          </Card>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }

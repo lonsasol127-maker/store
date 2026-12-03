@@ -1,7 +1,7 @@
 import { GuestImageField } from '@/components/GuestImageField';
 import { Modal } from '@/components/ui/Modal';
 import { FormEvent, useEffect, useState } from 'react';
-import type { GuestCategoryRow } from './guestCategoryTypes';
+import type { CategoryAudience, GuestCategoryRow } from './guestCategoryTypes';
 
 export type CategoryModalMode = 'main' | 'sub';
 
@@ -47,6 +47,7 @@ export function AddGuestCategoryModal({
   const [isVisible, setIsVisible] = useState(true);
   const [showInGuestHeader, setShowInGuestHeader] = useState(true);
   const [isPackagesBadge, setIsPackagesBadge] = useState(false);
+  const [audience, setAudience] = useState<CategoryAudience>('ALL');
   const [sortOrder, setSortOrder] = useState(10);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,6 +62,7 @@ export function AddGuestCategoryModal({
       setIsVisible(editRow.isVisible);
       setShowInGuestHeader(editRow.showInGuestHeader);
       setIsPackagesBadge(editRow.isPackagesBadge);
+      setAudience(editRow.audience ?? 'ALL');
       setSortOrder(editRow.sortOrder);
     } else {
       setLabel('');
@@ -71,6 +73,7 @@ export function AddGuestCategoryModal({
       setIsVisible(true);
       setShowInGuestHeader(!isSub);
       setIsPackagesBadge(false);
+      setAudience('ALL');
       setSortOrder(10);
     }
     setError(null);
@@ -103,6 +106,7 @@ export function AddGuestCategoryModal({
       isVisible,
       showInGuestHeader: isSub ? false : showInGuestHeader,
       isPackagesBadge: isSub ? false : isPackagesBadge,
+      audience: isSub ? 'ALL' : audience,
       imageUrl: imageUrl.trim(),
     });
     if (saved !== false) onClose();
@@ -208,6 +212,34 @@ export function AddGuestCategoryModal({
             placeholder="Longer name on guest app"
           />
         </div>
+
+        {!isSub ? (
+          <div>
+            <label className="lbl">Category for</label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { value: 'ALL', label: 'All (Unisex)' },
+                  { value: 'WOMEN', label: 'Women' },
+                  { value: 'MEN', label: 'Men' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setAudience(opt.value)}
+                  className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
+                    audience === opt.value
+                      ? 'border-sky2 bg-bg-glass text-ink'
+                      : 'border-line text-muted hover:text-ink'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <GuestImageField
           label="Circle / card image"

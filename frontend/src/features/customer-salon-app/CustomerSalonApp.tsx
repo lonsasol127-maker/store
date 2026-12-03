@@ -44,6 +44,7 @@ type GuestCategoryDto = {
   imageUrl?: string | null;
   isPackagesBadge?: boolean;
   showInHeader?: boolean;
+  audience?: 'ALL' | 'WOMEN' | 'MEN';
   subcategories?: { slug: string; label: string }[];
 };
 

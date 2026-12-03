@@ -119,10 +119,10 @@ export async function getOwnerGuestSettings(orgId) {
     crmModel.listBranches(orgId),
   ]);
 
-  const hoursByBranch = {};
-  for (const b of branches) {
-    hoursByBranch[b.id] = await guestCatalogModel.listBranchHours(b.id);
-  }
+  const hoursEntries = await Promise.all(
+    branches.map(async (b) => [b.id, await guestCatalogModel.listBranchHours(b.id)]),
+  );
+  const hoursByBranch = Object.fromEntries(hoursEntries);
 
   return {
     categories: categories

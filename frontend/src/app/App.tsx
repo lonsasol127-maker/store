@@ -120,7 +120,7 @@ export default function App() {
 
         <Route element={<PlatformAdminRoute />}>
           <Route path="/platform" element={<PlatformShell />}>
-            <Route index element={<Navigate to="/platform/access-requests" replace />} />
+            <Route index element={<Navigate to="/platform/organizations" replace />} />
             <Route path="access-requests" element={<PlatformAccessRequestsPage />} />
             <Route path="organizations" element={<PlatformOrganizationsPage />} />
             <Route path="platform-requests" element={<PlatformRequestsPage />} />

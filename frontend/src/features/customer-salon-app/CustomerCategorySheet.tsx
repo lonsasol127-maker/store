@@ -28,6 +28,8 @@ type Props = {
   onAdd: (item: { id: string; name: string; price: number }) => void;
 };
 
+const categoryServicesCache = new Map<string, Service[]>();
+
 export function CustomerCategorySheet({
   open,
   orgSlug,
@@ -48,8 +50,15 @@ export function CustomerCategorySheet({
 
   useEffect(() => {
     if (!open || !activeSlug) return;
+    const cacheKey = `${orgSlug}:${activeSlug}`;
+    const cached = categoryServicesCache.get(cacheKey);
+    if (cached) {
+      setServices(cached);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-  const slugs =
+    const slugs =
       activeSlug === categorySlug && hasSubs
         ? [categorySlug, ...subcategories.map((s) => s.slug)]
         : [activeSlug];
@@ -59,7 +68,9 @@ export function CustomerCategorySheet({
         for (const r of results) {
           for (const svc of r.services) byId.set(svc.id, svc);
         }
-        setServices([...byId.values()]);
+        const list = [...byId.values()];
+        categoryServicesCache.set(cacheKey, list);
+        setServices(list);
       })
       .catch(() => setServices([]))
       .finally(() => setLoading(false));

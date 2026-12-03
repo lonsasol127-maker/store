@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { inr } from '@/lib/format';
 import type { GuestPackageDto } from './CustomerPackageSheet';
 import { PackageHeroSlide, PackageSpotlightCard } from './CustomerGuestPackagePromo';
@@ -24,6 +25,7 @@ type GuestCategory = {
   imageUrl?: string | null;
   isPackagesBadge?: boolean;
   showInHeader?: boolean;
+  audience?: 'ALL' | 'WOMEN' | 'MEN';
   subcategories?: { slug: string; label: string }[];
 };
 
@@ -81,7 +83,14 @@ export function CustomerSalonHomeTab({
   wordmarkLine1,
   wordmarkLine2,
 }: Props) {
-  const headerCategories = guestCategories.filter((c) => c.showInHeader !== false);
+  const [audienceFilter, setAudienceFilter] = useState<'ALL' | 'WOMEN' | 'MEN'>('ALL');
+  const allHeaderCategories = guestCategories.filter((c) => c.showInHeader !== false);
+  const headerCategories =
+    audienceFilter === 'ALL'
+      ? allHeaderCategories
+      : allHeaderCategories.filter(
+          (c) => (c.audience ?? 'ALL') === audienceFilter || (c.audience ?? 'ALL') === 'ALL',
+        );
   const catPageStarts: number[] = [];
   for (let i = 0; i < headerCategories.length; i += 4) catPageStarts.push(i);
 
@@ -195,9 +204,33 @@ export function CustomerSalonHomeTab({
       </section>
 
       <section className="section-cats">
+        {allHeaderCategories.length > 0 ? (
+          <div className="csa-audience-tabs" role="tablist" aria-label="Category audience">
+            {(
+              [
+                { value: 'ALL', label: 'All' },
+                { value: 'WOMEN', label: 'Women' },
+                { value: 'MEN', label: 'Men' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={audienceFilter === tab.value}
+                className={`csa-audience-tab ${audienceFilter === tab.value ? 'active' : ''}`}
+                onClick={() => setAudienceFilter(tab.value)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {headerCategories.length === 0 ? (
           <p className="csa-muted-copy" style={{ padding: '12px 16px' }}>
-            Categories appear here after LonSa assigns platform categories and your salon maps services to them.
+            {allHeaderCategories.length === 0
+              ? 'Categories appear here after LonSa assigns platform categories and your salon maps services to them.'
+              : `No categories for ${audienceFilter === 'WOMEN' ? 'Women' : 'Men'} yet.`}
           </p>
         ) : (
           <>

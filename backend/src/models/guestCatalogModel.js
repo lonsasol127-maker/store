@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from '../lib/supabase.js';
+import { mapSheetHeaders, parseBoolCell } from '../lib/spreadsheetRecords.js';
 
 function sb() {
   return getSupabaseAdmin();
@@ -60,6 +61,17 @@ function mapOrgCategoryRow(r) {
   };
 }
 
+function normalizeAudience(raw) {
+  const val = String(raw ?? 'ALL').trim().toUpperCase();
+  if (val === 'WOMEN' || val === 'MEN') return val;
+  return 'ALL';
+}
+
+function isMissingAudienceColumn(err) {
+  const msg = String(err?.message ?? '');
+  return err?.code === '42703' || err?.code === 'PGRST204' || /audience/i.test(msg);
+}
+
 function mapPlatformCategoryRow(r) {
   return {
     id: r.slug,
@@ -69,6 +81,7 @@ function mapPlatformCategoryRow(r) {
     imageUrl: r.image_url ?? null,
     isPackagesBadge: Boolean(r.is_packages_badge),
     showInHeader: r.show_in_guest_header ?? true,
+    audience: normalizeAudience(r.audience),
     sortOrder: r.sort_order,
     parentSlug: r.parent_slug ?? null,
     subcategories: [],
@@ -86,6 +99,7 @@ export function mapPlatformCategoryForOwner(r) {
     isVisible: r.is_visible !== false,
     showInGuestHeader: r.show_in_guest_header !== false,
     isPackagesBadge: Boolean(r.is_packages_badge),
+    audience: normalizeAudience(r.audience),
     imageUrl: r.image_url ?? '',
     platformManaged: true,
   };
@@ -305,6 +319,7 @@ function platformCategoryRowFromBody(vertical, body) {
     image_url: body.imageUrl ? String(body.imageUrl).trim() : null,
     show_in_guest_header: body.showInGuestHeader !== false,
     is_packages_badge: Boolean(body.isPackagesBadge),
+    audience: normalizeAudience(body.audience),
   };
 }
 
@@ -321,7 +336,11 @@ export async function getPlatformGuestCategory(id) {
 
 export async function createPlatformGuestCategory(vertical, body) {
   const payload = platformCategoryRowFromBody(vertical, body);
-  const { data, error } = await sb().from('platform_salon_category').insert(payload).select('*').single();
+  let { data, error } = await sb().from('platform_salon_category').insert(payload).select('*').single();
+  if (error && isMissingAudienceColumn(error)) {
+    const { audience: _a, ...fallbackPayload } = payload;
+    ({ data, error } = await sb().from('platform_salon_category').insert(fallbackPayload).select('*').single());
+  }
   if (error) {
     if (error.code === '23505') {
       const err = new Error('That slug already exists for this vertical.');
@@ -338,12 +357,21 @@ export async function updatePlatformGuestCategory(id, vertical, body) {
   const oldSlug = existing.slug;
   const payload = platformCategoryRowFromBody(vertical ?? existing.vertical, body);
   const { vertical: _v, ...patch } = payload;
-  const { data, error } = await sb()
+  let { data, error } = await sb()
     .from('platform_salon_category')
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', id)
     .select('*')
     .single();
+  if (error && isMissingAudienceColumn(error)) {
+    const { audience: _a, ...fallbackPatch } = patch;
+    ({ data, error } = await sb()
+      .from('platform_salon_category')
+      .update({ ...fallbackPatch, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .select('*')
+      .single());
+  }
   if (error) {
     if (error.code === '23505') {
       const err = new Error('That slug already exists for this vertical.');
@@ -375,6 +403,80 @@ export async function deletePlatformGuestCategory(id) {
   const { error } = await sb().from('platform_salon_category').delete().eq('id', id);
   if (error) throw error;
   return { id, deleted: true };
+}
+
+const CATEGORY_HEADER_ALIASES = {
+  label: ['label', 'title', 'name', 'category', 'category name'],
+  slug: ['slug', 'guest slug'],
+  fullLabel: ['fulllabel', 'full_label', 'full label', 'sheet title'],
+  audience: ['audience', 'gender', 'for', 'men/women'],
+  sortOrder: ['sortorder', 'sort_order', 'sort', 'order'],
+  imageUrl: ['imageurl', 'image_url', 'image', 'photo', 'thumbnail'],
+  isVisible: ['isvisible', 'is_visible', 'visible'],
+  showInGuestHeader: ['showinguestheader', 'show_in_guest_header', 'home row', 'header'],
+  isPackagesBadge: ['ispackagesbadge', 'is_packages_badge', 'packages badge'],
+};
+
+export async function bulkUpsertPlatformGuestCategories(vertical = 'SALON', records = []) {
+  if (!Array.isArray(records) || !records.length) {
+    const err = new Error('No rows found in file.');
+    err.status = 400;
+    throw err;
+  }
+  const v = String(vertical ?? 'SALON').toUpperCase();
+  const headers = records[0].map((c) => String(c ?? ''));
+  const col = mapSheetHeaders(headers, CATEGORY_HEADER_ALIASES);
+  const hasHeader = col.label != null || col.slug != null;
+  const dataRows = hasHeader ? records.slice(1) : records;
+  if (col.label == null && dataRows.length) col.label = 0;
+
+  const existingRows = await listPlatformCategories(v);
+  const existingBySlug = new Map(existingRows.map((r) => [r.slug.toLowerCase(), r]));
+
+  let createdCount = 0;
+  let updatedCount = 0;
+  const errors = [];
+
+  for (let r = 0; r < dataRows.length; r++) {
+    const row = dataRows[r];
+    if (!row?.length || row.every((c) => !String(c ?? '').trim())) continue;
+    const pick = (f) => (col[f] == null ? '' : String(row[col[f]] ?? '').trim());
+
+    const label = pick('label');
+    const slug = normalizeCategorySlug(pick('slug') || label);
+    if (!label || !slug) {
+      errors.push({ row: r + (hasHeader ? 2 : 1), message: 'Missing category label or slug' });
+      continue;
+    }
+
+    const body = {
+      label,
+      slug,
+      fullLabel: pick('fullLabel') || label,
+      audience: normalizeAudience(pick('audience') || 'ALL'),
+      sortOrder: Number(pick('sortOrder')) || (r + 1) * 10,
+      imageUrl: pick('imageUrl'),
+      isVisible: parseBoolCell(pick('isVisible'), true),
+      showInGuestHeader: parseBoolCell(pick('showInGuestHeader'), true),
+      isPackagesBadge: parseBoolCell(pick('isPackagesBadge'), false),
+    };
+
+    try {
+      const existing = existingBySlug.get(slug);
+      if (existing) {
+        await updatePlatformGuestCategory(existing.id, v, body);
+        updatedCount++;
+      } else {
+        const created = await createPlatformGuestCategory(v, body);
+        existingBySlug.set(slug, created);
+        createdCount++;
+      }
+    } catch (e) {
+      errors.push({ row: r + (hasHeader ? 2 : 1), message: e.message ?? 'Could not save category' });
+    }
+  }
+
+  return { createdCount, updatedCount, errors };
 }
 
 export async function listServicesByGuestCategory(orgId, slug, vertical = 'SALON') {

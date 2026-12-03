@@ -732,3 +732,28 @@
   font-style: italic;
   color: #fceaf3;
 }
+
+.csa-root .csa-audience-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 0 14px 12px;
+}
+
+.csa-root .csa-audience-tab {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid rgba(75, 19, 142, 0.16);
+  background: rgba(255, 255, 255, 0.72);
+  color: #4b138e;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.csa-root .csa-audience-tab.active {
+  background: linear-gradient(90deg, #4b138e, #9c27b0);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(75, 19, 142, 0.22);
+}

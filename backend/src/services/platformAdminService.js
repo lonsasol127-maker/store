@@ -59,13 +59,29 @@ export async function uploadGuestAppBrandingLogo(vertical, dataUrl) {
 }
 
 export async function getOrganization(orgId) {
-  const row = await crmModel.getOrganizationRow(orgId);
+  const sb = getSupabaseAdmin();
+  const { data: row, error } = await sb
+    .from('organization')
+    .select('id, name, slug, vertical, created_at, settings')
+    .eq('id', orgId)
+    .maybeSingle();
+  if (error) throw error;
   if (!row) {
     const err = new Error('Organization not found');
     err.status = 404;
     throw err;
   }
-  const platformLogo = await platformGuestAppBrandingModel.getPlatformGuestAppLogo(row.vertical ?? 'SALON');
+  const [platformLogo, branches, staffRes, serviceRes, customerRes] = await Promise.all([
+    platformGuestAppBrandingModel.getPlatformGuestAppLogo(row.vertical ?? 'SALON'),
+    crmModel.listBranches(row.id),
+    sb.from('org_member').select('id', { count: 'exact', head: true }).eq('org_id', row.id),
+    sb
+      .from('catalog_item')
+      .select('id', { count: 'exact', head: true })
+      .eq('org_id', row.id)
+      .eq('item_type', 'SERVICE'),
+    sb.from('customer').select('id', { count: 'exact', head: true }).eq('org_id', row.id),
+  ]);
   const resolved = resolveGuestBranding(
     { logoUrl: platformLogo, wordmarkLine1: null, wordmarkLine2: null },
     row.name,
@@ -76,6 +92,15 @@ export async function getOrganization(orgId) {
     name: row.name,
     slug: row.slug,
     vertical: row.vertical,
+    createdAt: row.created_at,
+    guestUrl: `/s/${row.slug}`,
+    branches: branches.map((b) => ({ id: b.id, name: b.name, area: b.area ?? '' })),
+    counts: {
+      branches: branches.length,
+      staff: staffRes.count ?? 0,
+      services: serviceRes.count ?? 0,
+      customers: customerRes.count ?? 0,
+    },
     branding: {
       logoUrl: platformLogo ?? '',
       wordmarkLine1: '',

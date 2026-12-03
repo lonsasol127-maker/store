@@ -5,6 +5,7 @@ import { requireDatabase } from '../lib/requireDatabase.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import * as platformAdminService from '../services/platformAdminService.js';
 import * as guestCatalogService from '../services/guestCatalogService.js';
+import * as guestCatalogModel from '../models/guestCatalogModel.js';
 import * as platformServiceSuggestionModel from '../models/platformServiceSuggestionModel.js';
 import * as guestMediaService from '../services/guestMediaService.js';
 
@@ -52,6 +53,20 @@ platformAdminApp.post(
   }),
 );
 
+platformAdminApp.post(
+  '/service-suggestions/bulk',
+  asyncHandler(async (req, res) => {
+    const vertical = String(req.body?.vertical ?? 'SALON').toUpperCase();
+    const mainSlug = String(req.body?.mainSlug ?? '').trim().toLowerCase();
+    const records = Array.isArray(req.body?.records) ? req.body.records : [];
+    try {
+      res.json(await platformServiceSuggestionModel.bulkImportServiceSuggestions(vertical, mainSlug, records));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Bulk import failed' } });
+    }
+  }),
+);
+
 platformAdminApp.get(
   '/guest-categories',
   asyncHandler(async (req, res) => {
@@ -70,6 +85,19 @@ platformAdminApp.post(
       res.status(201).json({ category });
     } catch (e) {
       res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not create category' } });
+    }
+  }),
+);
+
+platformAdminApp.post(
+  '/guest-categories/bulk',
+  asyncHandler(async (req, res) => {
+    const vertical = String(req.body?.vertical ?? req.query.vertical ?? 'SALON').toUpperCase();
+    const records = Array.isArray(req.body?.records) ? req.body.records : [];
+    try {
+      res.json(await guestCatalogModel.bulkUpsertPlatformGuestCategories(vertical, records));
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Bulk import failed' } });
     }
   }),
 );

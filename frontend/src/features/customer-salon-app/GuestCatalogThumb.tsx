@@ -8,7 +8,16 @@ type Props = {
 /** DB image only — no stock photo fallbacks. */
 export function GuestCatalogThumb({ imageUrl, label, className = '', imgClassName = 'photo-img loaded' }: Props) {
   if (imageUrl) {
-    return <img src={imageUrl} alt="" className={imgClassName} style={{ objectFit: 'cover', width: '100%', height: '100%' }} />;
+    return (
+      <img
+        src={imageUrl}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className={imgClassName}
+        style={{ objectFit: 'cover', width: '100%', height: '100%' }}
+      />
+    );
   }
   const initial = (label.trim()[0] ?? '?').toUpperCase();
   return (

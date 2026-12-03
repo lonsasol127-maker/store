@@ -1,3 +1,5 @@
+export type CategoryAudience = 'ALL' | 'WOMEN' | 'MEN';
+
 export type GuestCategoryRow = {
   id?: string;
   slug: string;
@@ -8,5 +10,6 @@ export type GuestCategoryRow = {
   isVisible: boolean;
   showInGuestHeader: boolean;
   isPackagesBadge: boolean;
+  audience?: CategoryAudience;
   imageUrl: string;
 };

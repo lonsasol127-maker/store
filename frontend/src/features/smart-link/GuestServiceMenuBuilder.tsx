@@ -5,7 +5,6 @@ import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { FileSpreadsheet, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
 
 type Suggestion = {
   name: string;
@@ -92,7 +91,8 @@ export function GuestServiceMenuBuilder({ guestCategories, onImported }: Props) 
     onImported();
   }
 
-  function downloadTemplate() {
+  async function downloadTemplate() {
+    const XLSX = await import('xlsx');
     const sample = [
       TEMPLATE_HEADERS,
       ['Gel manicure', 'nails', 1200, 45, 'https://example.com/photo.jpg', 'Includes cuticle care', 'Nails'],
@@ -108,6 +108,7 @@ export function GuestServiceMenuBuilder({ guestCategories, onImported }: Props) 
     setError(null);
     setMessage(null);
     try {
+      const XLSX = await import('xlsx');
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array' });
       const sheet = wb.Sheets[wb.SheetNames[0]];
