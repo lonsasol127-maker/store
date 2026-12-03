@@ -9,7 +9,7 @@ import { WhatsAppMetaSetupModal } from '@/features/whatsapp-inbox/WhatsAppMetaSe
 import { useFetch } from '@/hooks/useFetch';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
-import { Inbox, LayoutGrid, MessageCircle, RotateCcw, Send, Settings2, Star, Zap } from 'lucide-react';
+import { Inbox, LayoutGrid, MessageCircle, RefreshCw, RotateCcw, Send, Settings2, Star, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MarketingWhatsAppPanel, type MarketingWaStatus } from './MarketingWhatsAppPanel';
@@ -96,6 +96,7 @@ export function MarketingPage() {
 
   const marketing = useFetch<MarketingPayload>(ready ? 'marketing' : '', [ready, waRefresh]);
   const whatsapp = useFetch<MarketingWaStatus>(ready ? 'whatsapp/status' : '', [ready, waRefresh]);
+  const inboxSummary = useFetch<{ threadCount: number }>(ready ? 'whatsapp/inbox/summary' : '', [ready, waRefresh]);
   const customersReq = useFetch<{ customers: CustomerSummary[]; total: number }>(
     ready ? 'customers?q=&tier=all' : '',
     [ready, waRefresh],
@@ -134,6 +135,11 @@ export function MarketingPage() {
         .sort((a, b) => b.spend - a.spend || (b.lastVisitDays ?? 0) - (a.lastVisitDays ?? 0)),
     [allCustomers],
   );
+  const vipCount = useMemo(
+    () => allCustomers.filter((c) => (c.visits ?? 0) >= 3 || (c.spend ?? 0) >= 5000).length,
+    [allCustomers],
+  );
+  const inboxCount = inboxSummary.data?.threadCount ?? 0;
 
   function handleSelectTemplate(name: string, forcedCat?: 'UTILITY' | 'MARKETING') {
     setSelectedTemplate(name);
@@ -210,6 +216,15 @@ export function MarketingPage() {
             <button
               type="button"
               className="btn-ghost !h-9 text-sm gap-1.5"
+              onClick={() => void loadTemplates()}
+              disabled={tplLoading}
+            >
+              <RefreshCw size={15} className={tplLoading ? 'animate-spin' : ''} />
+              {tplLoading ? 'Syncing…' : 'Sync Meta'}
+            </button>
+            <button
+              type="button"
+              className="btn-ghost !h-9 text-sm gap-1.5"
               onClick={() => setShowTemplates(true)}
             >
               <LayoutGrid size={15} />
@@ -243,11 +258,14 @@ export function MarketingPage() {
         tplData={tplData}
         totalCustomers={customersReq.data?.total ?? allCustomers.length}
         lapsedCount={lapsedCustomers.length}
+        vipCount={vipCount}
+        inboxCount={inboxCount}
         whatsappCampaignCount={data.stats.whatsappCampaigns}
         selectedTemplate={selectedTemplate}
         category={category}
         onSelectTemplate={handleSelectTemplate}
         onRefresh={refreshAll}
+        onOpenTemplates={() => setShowTemplates(true)}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -271,7 +289,7 @@ export function MarketingPage() {
       <Modal
         open={showTemplates}
         onClose={() => setShowTemplates(false)}
-        title="WhatsApp templates (Meta WABA)"
+        title="Meta WhatsApp Templates"
         size="xl"
       >
         <WhatsAppTemplateManager
@@ -331,15 +349,15 @@ function FeedbackBreakdownCard({ reviews }: { reviews: ReviewRow[] }) {
             style={{
               background:
                 pctFill > 0
-                  ? `conic-gradient(#e0409b 0% ${pctFill}%, var(--bar-track) ${pctFill}% 100%)`
-                  : 'var(--bar-track)',
+                  ? `conic-gradient(#3598CB 0% ${Math.round(pctFill * 0.78)}%, #D13095 ${Math.round(pctFill * 0.78)}% ${pctFill}%, #e3e8f0 ${pctFill}% 100%)`
+                  : '#e3e8f0',
             }}
           >
             <div className="w-[70px] h-[70px] rounded-full bg-bg-glass-strong border border-line flex flex-col items-center justify-center">
               <span className="text-[19px] font-extrabold text-ink leading-none tabular-nums">
                 {avg.toFixed(1)}
               </span>
-              <span className="text-[9.5px] uppercase tracking-wider text-muted mt-1">Avg</span>
+              <span className="text-[9.5px] uppercase tracking-wider text-muted mt-1">Rating</span>
             </div>
           </div>
 
@@ -354,7 +372,8 @@ function FeedbackBreakdownCard({ reviews }: { reviews: ReviewRow[] }) {
                       className="h-full rounded-full"
                       style={{
                         width: `${pct}%`,
-                        background: 'linear-gradient(90deg, #a855f7, #e0409b)',
+                        background: 'linear-gradient(90deg, #ffb020, #ffcf6b)',
+                        boxShadow: pct > 0 ? '0 0 8px rgba(255, 176, 32, 0.55)' : undefined,
                       }}
                     />
                   </div>
@@ -448,19 +467,28 @@ function ReactivationCard({
   onSendAll: () => void;
 }) {
   return (
-    <Card className="p-5 flex flex-col justify-between gap-3 !border-[rgba(var(--accent-rgb),0.28)]">
+    <div
+      className="card p-5 flex flex-col justify-between gap-3"
+      style={{
+        background:
+          'radial-gradient(420px 260px at 100% 0%, rgba(209, 48, 149, 0.14), transparent 70%), radial-gradient(360px 260px at 0% 100%, rgba(123, 92, 255, 0.10), transparent 70%), var(--bg-glass-strong)',
+        boxShadow: '0 0 0 1px rgba(209, 48, 149, 0.22), 0 18px 50px -18px rgba(209, 48, 149, 0.35)',
+      }}
+    >
       <div>
         <div className="flex items-start justify-between gap-2 mb-3">
           <div>
-            <h2 className="font-semibold text-ink text-[15px]">Reactivation list</h2>
-            <p className="text-[12px] text-muted">60+ days since last visit</p>
+            <h2 className="font-semibold text-ink text-[15px]">Customer reactivation</h2>
+            <p className="text-[12px] text-muted">60+ days since last visit · {lapsed.length} ready</p>
           </div>
-          <span
-            className="chip text-[11px] font-semibold tabular-nums"
-            style={{ background: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--sky)' }}
-          >
-            <AnimatedNumber value={lapsed.length} /> guests
-          </span>
+          <div
+            className="w-7 h-7 rounded-full shrink-0"
+            style={{
+              background: 'radial-gradient(circle at 30% 30%, #7fd0fa, #D13095 62%, #7B5CFF)',
+              boxShadow: '0 0 18px rgba(209, 48, 149, 0.45)',
+            }}
+            aria-hidden="true"
+          />
         </div>
 
         {notice ? <p className="text-[12px] font-semibold text-sky2 mb-2">{notice}</p> : null}
@@ -515,7 +543,7 @@ function ReactivationCard({
           CRM
         </Link>
       </div>
-    </Card>
+    </div>
   );
 }
 

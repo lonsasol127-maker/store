@@ -14,6 +14,16 @@ export type MarketingCopyStarter = {
   buildOffer: (salonName: string, guestUrl: string) => string;
 };
 
+export type SalonTemplateIdea = {
+  name: string;
+  label: string;
+  category: 'MARKETING' | 'UTILITY';
+  headerText: string;
+  body: string;
+  footerText: string;
+  includeButton: boolean;
+};
+
 export function smartLinkUrl(orgSlug: string) {
   const slug = orgSlug.trim() || 'your-salon';
   return `https://www.lonsa.in/s/${encodeURIComponent(slug)}`;
@@ -87,5 +97,59 @@ export const SALON_BOOKING_MARKETING_STARTERS: MarketingCopyStarter[] = [
     label: '20% off salon offer',
     buildOffer: (salonName, guestUrl) =>
       `20% off selected hair & skin services this week at ${salonName}! Reserve your chair now: ${guestUrl}`,
+  },
+];
+
+/** Ready-to-submit Meta WhatsApp templates (compliant with Meta variable & opt-out rules). */
+export const SALON_TEMPLATE_IDEAS: SalonTemplateIdea[] = [
+  {
+    name: 'festive_glow_offer',
+    label: 'Festive Glow Offer',
+    category: 'MARKETING',
+    headerText: 'Festive Glow Offer',
+    body:
+      'Hi {{1}} ✨\n\nCelebrate with our seasonal salon glow package: {{2}}.\n\nReserve your preferred stylist slot before seats fill. Reply STOP to opt out.',
+    footerText: 'Reply STOP to opt out',
+    includeButton: true,
+  },
+  {
+    name: 'we_miss_you_winback',
+    label: 'Win-Back (Lapsed VIP)',
+    category: 'MARKETING',
+    headerText: 'We Miss You at Our Salon',
+    body:
+      'Hi {{1}}, it has been a while since your last visit! Enjoy a welcome-back treat: {{2}}.\n\nTap below to book your next appointment. Reply STOP to opt out.',
+    footerText: 'Reply STOP to opt out',
+    includeButton: true,
+  },
+  {
+    name: 'bridal_trial_invite',
+    label: 'Bridal & Party Makeover',
+    category: 'MARKETING',
+    headerText: 'Bridal & Party Styling',
+    body:
+      'Hi {{1}} 🌸\n\nWedding & celebration dates are filling fast: {{2}}.\n\nBook a private bridal or party makeup trial with our senior artists. Reply STOP to opt out.',
+    footerText: 'Reply STOP to opt out',
+    includeButton: true,
+  },
+  {
+    name: 'weekend_hair_spa_combo',
+    label: 'Weekend Hair Spa Combo',
+    category: 'MARKETING',
+    headerText: 'Weekend Hair & Spa',
+    body:
+      'Hi {{1}} 💇‍♀️\n\nTreat yourself this weekend: {{2}}.\n\nLimited weekend chairs available — reserve your time online. Reply STOP to opt out.',
+    footerText: 'Reply STOP to opt out',
+    includeButton: true,
+  },
+  {
+    name: 'visit_feedback_thanks',
+    label: 'Post-Visit Thank You',
+    category: 'UTILITY',
+    headerText: 'Thank You for Visiting',
+    body:
+      'Hi {{1}}, thank you for visiting us today! {{2}}.\n\nWe would love to see you again soon — tap below whenever you want to book your next visit.',
+    footerText: 'Thank you for choosing us',
+    includeButton: true,
   },
 ];

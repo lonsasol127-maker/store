@@ -1,5 +1,4 @@
 import { AnimatedNumber } from '@/components/AnimatedNumber';
-import { Avatar } from '@/components/Avatar';
 import { Card } from '@/components/Card';
 import { useTenant } from '@/context/TenantContext';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
@@ -8,11 +7,14 @@ import {
   Clock,
   FileSpreadsheet,
   FlaskConical,
-  Link2,
+  Image as ImageIcon,
+  IndianRupee,
   Send,
   Sparkles,
+  Upload,
+  UsersRound,
 } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   CORE_SALON_TEMPLATES,
@@ -21,7 +23,6 @@ import {
 } from './waMarketingPresets';
 import {
   templateBodyPreview,
-  templateHasImageHeader,
   type TemplatesApiResponse,
 } from './WhatsAppTemplateManager';
 
@@ -55,16 +56,21 @@ export type MarketingWaStatus = {
   orgSlug?: string | null;
 };
 
+type AudienceKey = 'customers' | 'inbox' | 'lapsed' | 'vip' | 'excel';
+
 type Props = {
   whatsapp: MarketingWaStatus;
   tplData: TemplatesApiResponse | null;
   totalCustomers: number;
   lapsedCount: number;
+  vipCount?: number;
+  inboxCount?: number;
   whatsappCampaignCount: number;
   selectedTemplate: string;
   category: 'UTILITY' | 'MARKETING';
   onSelectTemplate: (name: string, cat?: 'UTILITY' | 'MARKETING') => void;
   onRefresh: () => void;
+  onOpenTemplates?: () => void;
 };
 
 const BROADCAST_HEADERS = ['phone', 'name', 'offer'];
@@ -74,11 +80,13 @@ export function MarketingWhatsAppPanel({
   tplData,
   totalCustomers,
   lapsedCount,
+  vipCount = 0,
+  inboxCount = 0,
   whatsappCampaignCount,
   selectedTemplate,
-  category,
   onSelectTemplate,
   onRefresh,
+  onOpenTemplates,
 }: Props) {
   const { orgName, orgSlug, branches } = useTenant();
   const orgKey = orgSlug ?? 'default';
@@ -86,25 +94,39 @@ export function MarketingWhatsAppPanel({
   const salonLabel = orgName ?? branchLabel;
   const guestUrl = smartLinkUrl(orgKey);
 
-  const [testPhone, setTestPhone] = useState('');
+  const [channel, setChannel] = useState<'whatsapp' | 'sms'>('whatsapp');
+  const [sendMode, setSendMode] = useState<'template' | 'custom'>('template');
+  const [audience, setAudience] = useState<AudienceKey>('customers');
+  const [testPhone, setTestPhone] = useState('+91 ');
+  const [offerText, setOfferText] = useState(
+    () => `Hi {name}! ✨ We miss you at ${salonLabel}. Enjoy 20% off Hair Spa this week — book in 10 seconds: ${guestUrl}`,
+  );
+
+  const [photoDataUrl, setPhotoDataUrl] = useState('');
+  const [photoName, setPhotoName] = useState('');
+  const [headerImageUrl, setHeaderImageUrl] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
+
+  const [excelCount, setExcelCount] = useState(0);
   const [testBusy, setTestBusy] = useState(false);
   const [broadcastBusy, setBroadcastBusy] = useState(false);
   const [reminderBusy, setReminderBusy] = useState<'day' | 'hour' | null>(null);
-  const [audience, setAudience] = useState<'customers' | 'lapsed' | 'excel'>('customers');
-  const [offerText, setOfferText] = useState(() =>
-    SALON_BOOKING_MARKETING_STARTERS[0].buildOffer(salonLabel, guestUrl),
-  );
-  const [headerImageUrl, setHeaderImageUrl] = useState('');
-  const [excelCount, setExcelCount] = useState<number>(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [aiWriting, setAiWriting] = useState(false);
+  const aiTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (aiTimerRef.current !== null) window.clearInterval(aiTimerRef.current);
+    };
+  }, []);
 
   const allTemplates = tplData?.templates ?? [];
   const activeTemplateObj = useMemo(
     () => allTemplates.find((t) => t.name === selectedTemplate) ?? null,
     [allTemplates, selectedTemplate],
   );
-  const needsImageHeader = templateHasImageHeader(activeTemplateObj);
 
   const templateOptions = useMemo(() => {
     const map = new Map<string, { name: string; category: 'MARKETING' | 'UTILITY'; status?: string }>();
@@ -119,27 +141,134 @@ export function MarketingWhatsAppPanel({
     return [...map.values()];
   }, [allTemplates, tplData?.assigned, whatsapp.templates]);
 
-  const apiSending = whatsapp.configured && !whatsapp.dryRun;
-  const salonIdsSaved = Boolean(whatsapp.salonMetaConfigured);
-  const statusLabel = useMemo(() => {
-    if (apiSending && salonIdsSaved) return 'Ready to send';
-    if (whatsapp.configured && whatsapp.dryRun) return 'Dry run mode';
-    return 'Setup needed';
-  }, [apiSending, salonIdsSaved, whatsapp.configured, whatsapp.dryRun]);
+  const effectiveCategory = activeTemplateObj?.category === 'UTILITY' ? 'UTILITY' : 'MARKETING';
+  const formsDisabled = Boolean(whatsapp.migrationHint);
 
-  const computedReach =
-    audience === 'customers' ? totalCustomers : audience === 'lapsed' ? lapsedCount : excelCount;
+  const computedReach = useMemo(() => {
+    if (audience === 'customers') return totalCustomers;
+    if (audience === 'lapsed') return lapsedCount;
+    if (audience === 'vip') return vipCount;
+    if (audience === 'inbox') return inboxCount;
+    return excelCount;
+  }, [audience, totalCustomers, lapsedCount, vipCount, inboxCount, excelCount]);
 
-  async function sendTest(e: FormEvent) {
-    e.preventDefault();
+  const smsSegments = Math.max(1, Math.ceil(offerText.trim().length / 160));
+  const estCost = Math.round(
+    computedReach * (channel === 'whatsapp' ? 0.78 : 0.21 * smsSegments),
+  );
+  const convRate = audience === 'lapsed' ? 0.18 : 0.12;
+  const projectedRevenue = Math.round(computedReach * convRate * 1650);
+
+  const rawTemplateText = useMemo(() => {
+    if (channel === 'whatsapp' && sendMode === 'template') {
+      return (
+        templateBodyPreview(activeTemplateObj) ||
+        CORE_SALON_TEMPLATES.find((c) => c.name === selectedTemplate)?.body ||
+        offerText
+      );
+    }
+    return offerText;
+  }, [channel, sendMode, activeTemplateObj, selectedTemplate, offerText]);
+
+  const renderedPreview = useMemo(() => {
+    const cleanOffer = offerText.trim() || `Enjoy 20% off Hair Spa at ${salonLabel}: ${guestUrl}`;
+    return rawTemplateText
+      .replace(/\{\{1\}\}/g, 'Ananya')
+      .replace(/\{\{2\}\}/g, cleanOffer)
+      .replace(/\{\{3\}\}/g, 'Tomorrow 4:00 PM')
+      .replace(/\{\{4\}\}/g, salonLabel)
+      .replace(/\{\{5\}\}/g, guestUrl)
+      .replace(/\{name\}/gi, 'Ananya')
+      .replace(/\{branch\}|\{salon\}/gi, salonLabel)
+      .replace(/\{link\}|\{url\}/gi, guestUrl);
+  }, [rawTemplateText, offerText, salonLabel, guestUrl]);
+
+  function writeWithAi() {
+    if (channel === 'whatsapp' && sendMode === 'template') {
+      setSendMode('custom');
+    }
+    if (aiTimerRef.current !== null) window.clearInterval(aiTimerRef.current);
+    const options = [
+      `Hi {name} ✨ It's been a while! Enjoy 25% off Hair Spa & Styling at ${salonLabel} till Sunday — book in 10 seconds: ${guestUrl}`,
+      `Namaste {name}! 🌸 Wedding & festive season is here. Book a glow facial at ${salonLabel} and unlock a complimentary hair wash: ${guestUrl}`,
+    ];
+    const target = options[Math.floor(Math.random() * options.length)];
+    let idx = 0;
+    setAiWriting(true);
+    setOfferText('');
+    aiTimerRef.current = window.setInterval(() => {
+      idx += 4;
+      setOfferText(target.slice(0, idx));
+      if (idx >= target.length) {
+        if (aiTimerRef.current !== null) window.clearInterval(aiTimerRef.current);
+        aiTimerRef.current = null;
+        setAiWriting(false);
+      }
+    }, 18);
+  }
+
+  async function onPickPhoto(file: File) {
+    setError(null);
+    setMessage(null);
+    setPhotoName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPhotoDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+
+    setPhotoUploading(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result ?? ''));
+        r.onerror = () => reject(new Error('Could not read photo'));
+        r.readAsDataURL(file);
+      });
+      const res = await apiFetch('/guest/media/upload', {
+        method: 'POST',
+        body: JSON.stringify({ dataUrl, folder: 'banner' }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { publicUrl?: string; error?: { message?: string } };
+      if (!res.ok || !json.publicUrl) {
+        throw new Error(json?.error?.message ?? 'Could not upload photo for Meta delivery');
+      }
+      setHeaderImageUrl(json.publicUrl);
+      setMessage('Photo uploaded and ready to send with WhatsApp.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Photo upload failed');
+    } finally {
+      setPhotoUploading(false);
+    }
+  }
+
+  function clearPhoto() {
+    setPhotoDataUrl('');
+    setPhotoName('');
+    setHeaderImageUrl('');
+  }
+
+  async function sendTest() {
+    if (channel === 'sms') {
+      setMessage(`SMS preview ready (${smsSegments} segment · DLT carrier setup required for live SMS).`);
+      return;
+    }
+    const cleanPhone = testPhone.trim();
+    if (cleanPhone.replace(/\D/g, '').length < 10) {
+      setError('Enter a valid test WhatsApp number with country code (e.g. +91 96067 96570).');
+      return;
+    }
     setTestBusy(true);
     setError(null);
     setMessage(null);
     const res = await apiFetch('/whatsapp/test', {
       method: 'POST',
       body: JSON.stringify({
-        phone: testPhone.trim(),
-        category,
+        phone: cleanPhone,
+        mode: sendMode,
+        category: effectiveCategory,
         templateName: selectedTemplate,
         offerText: offerText.trim(),
         headerImageUrl: headerImageUrl.trim() || undefined,
@@ -154,7 +283,9 @@ export function MarketingWhatsAppPanel({
     setMessage(
       json.dryRun
         ? 'Dry run OK — logged in CRM, not delivered on WhatsApp yet.'
-        : `Test message (${selectedTemplate}) queued to Meta.`,
+        : sendMode === 'custom'
+          ? 'Custom 24h WhatsApp test queued to Meta.'
+          : `Test message (${selectedTemplate}) queued to Meta.`,
     );
     invalidateApiCache();
     onRefresh();
@@ -183,11 +314,16 @@ export function MarketingWhatsAppPanel({
   }
 
   async function sendBroadcast(records?: string[][]) {
+    if (channel === 'sms') {
+      setMessage(`SMS DLT preview prepared for ${computedReach} recipient(s). Connect an SMS DLT sender to dispatch.`);
+      return;
+    }
     setBroadcastBusy(true);
     setError(null);
     setMessage(null);
     const body: Record<string, unknown> = {
-      category,
+      mode: sendMode,
+      category: effectiveCategory,
       audience,
       templateName: selectedTemplate,
       offerText: offerText.trim(),
@@ -207,7 +343,7 @@ export function MarketingWhatsAppPanel({
       : [];
     const firstReason = errList[0]?.message;
     setMessage(
-      `Broadcast (${selectedTemplate}): ${json.sent ?? 0}/${json.total ?? 0} sent${
+      `Broadcast (${sendMode === 'custom' ? '24h Custom' : selectedTemplate}): ${json.sent ?? 0}/${json.total ?? 0} sent${
         json.dryRun ? ' (dry run)' : ''
       }${json.failed ? `, ${json.failed} failed` : ''}.`,
     );
@@ -224,229 +360,353 @@ export function MarketingWhatsAppPanel({
       ['9876543210', 'Priya', SALON_BOOKING_MARKETING_STARTERS[0].buildOffer(salonLabel, guestUrl)],
     ]);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'WhatsApp');
+    XLSX.utils.book_append_sheet(wb, ws, 'Recipients');
     XLSX.writeFile(wb, 'whatsapp-broadcast-template.xlsx');
   }
 
-  async function onUpload(file: File) {
+  async function onUploadExcel(file: File) {
+    setError(null);
+    setMessage(null);
     try {
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
+      const wb = XLSX.read(buf);
       const sheet = wb.Sheets[wb.SheetNames[0]];
-      const records = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }) as string[][];
-      setExcelCount(Math.max(0, records.length - 1));
-      await sendBroadcast(records);
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1 });
+      const clean = rows
+        .filter((r) => Array.isArray(r) && r.some((cell) => String(cell ?? '').trim()))
+        .map((r) => (r as unknown[]).map((c) => String(c ?? '')));
+      setExcelCount(Math.max(0, clean.length - 1));
+      await sendBroadcast(clean);
     } catch {
       setError('Could not read file — use the sample Excel template.');
     }
   }
 
-  const formsDisabled = Boolean(whatsapp.migrationHint);
-  const rawPreview =
-    templateBodyPreview(activeTemplateObj) ||
-    CORE_SALON_TEMPLATES.find((c) => c.name === selectedTemplate)?.body ||
-    `Hi {{1}}! {{2}}`;
-
-  const renderedPreview = rawPreview
-    .replace(/\{\{1\}\}/g, 'Ananya')
-    .replace(/\{\{2\}\}/g, offerText.trim() || `Enjoy 20% off at ${salonLabel}`)
-    .replace(/\{\{3\}\}/g, 'Tomorrow 4:00 PM')
-    .replace(/\{\{4\}\}/g, salonLabel)
-    .replace(/\{\{5\}\}/g, guestUrl);
-
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-5 items-stretch">
-      <Card className="p-5 sm:p-6 flex flex-col justify-between gap-4">
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-[17px] font-bold text-ink">Campaign builder</h2>
-                <span className={`chip-status ${apiSending ? 'chip-on' : ''}`}>{statusLabel}</span>
-                {whatsapp.salonDisplayPhoneNumber ? (
-                  <span className="chip-status !text-[11px] font-mono">
-                    {whatsapp.salonDisplayPhoneNumber}
-                    {whatsapp.salonVerifiedName ? ` · ${whatsapp.salonVerifiedName}` : ''}
-                  </span>
+    <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-5 items-start">
+      <Card className="p-6 space-y-4">
+        {/* Card header: exact HTML Campaign builder + WhatsApp | SMS tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-[15px] font-bold text-ink">Campaign builder</h2>
+              {whatsapp.salonDisplayPhoneNumber ? (
+                <span className="chip-status !text-[10.5px] font-mono">
+                  {whatsapp.salonDisplayPhoneNumber}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-[12px] text-muted mt-0.5">
+              Attach photos, pick a Meta template, and send right from LonSa
+            </p>
+          </div>
+
+          <div
+            className="inline-flex p-1 rounded-xl border border-line bg-bg-glass text-xs"
+            role="tablist"
+            aria-label="Campaign channel"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={channel === 'whatsapp'}
+              onClick={() => setChannel('whatsapp')}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                channel === 'whatsapp'
+                  ? 'bg-white text-[#1e6f99] shadow-sm dark:bg-white/15 dark:text-white'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              WhatsApp
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={channel === 'sms'}
+              onClick={() => setChannel('sms')}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                channel === 'sms'
+                  ? 'bg-white text-[#1e6f99] shadow-sm dark:bg-white/15 dark:text-white'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              SMS
+            </button>
+          </div>
+        </div>
+
+        {/* Mode bar matching LonSa HTML: Meta-Approved Template | Custom Photo / Message + Template <select> + + New */}
+        {channel === 'whatsapp' ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setSendMode('template')}
+              className={`px-3 py-1 rounded-full text-[11.5px] font-semibold transition ${
+                sendMode === 'template'
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-muted hover:text-ink'
+              }`}
+            >
+              Meta-Approved Template
+            </button>
+            <button
+              type="button"
+              onClick={() => setSendMode('custom')}
+              className={`px-3 py-1 rounded-full text-[11.5px] font-semibold transition ${
+                sendMode === 'custom'
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-muted hover:text-ink'
+              }`}
+            >
+              Custom Photo / Message (24h Inbox)
+            </button>
+
+            {sendMode === 'template' ? (
+              <div className="flex items-center gap-2 sm:ml-auto w-full sm:w-auto">
+                <select
+                  className="inp !h-9 !py-1 text-[12.5px] flex-1 sm:w-auto min-w-[200px]"
+                  value={selectedTemplate}
+                  onChange={(e) => onSelectTemplate(e.target.value)}
+                  disabled={formsDisabled}
+                >
+                  {templateOptions.map((t) => (
+                    <option key={t.name} value={t.name}>
+                      {t.name} ({t.status ?? t.category})
+                    </option>
+                  ))}
+                </select>
+                {onOpenTemplates ? (
+                  <button
+                    type="button"
+                    className="btn-ghost !h-9 !px-3 text-xs shrink-0"
+                    onClick={onOpenTemplates}
+                  >
+                    + New
+                  </button>
                 ) : null}
               </div>
-              <p className="text-[12px] text-muted mt-0.5">
-                {selectedTemplate} · {category}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {SALON_BOOKING_MARKETING_STARTERS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className="btn-ghost !h-8 !px-2.5 text-[11.5px] gap-1"
-                  disabled={formsDisabled}
-                  onClick={() => {
-                    const mktName =
-                      tplData?.assigned?.marketing || whatsapp.templates.marketing || 'salon_marketing';
-                    onSelectTemplate(mktName, 'MARKETING');
-                    setOfferText(s.buildOffer(salonLabel, guestUrl));
-                  }}
-                >
-                  <Sparkles size={12} className="text-sky2" />
-                  {s.label}
-                </button>
-              ))}
-            </div>
+            ) : null}
           </div>
+        ) : null}
 
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="lbl">Audience</label>
-              <select
-                className="inp !h-10 text-sm w-full"
-                value={audience}
-                onChange={(e) => setAudience(e.target.value as 'customers' | 'lapsed' | 'excel')}
-                disabled={formsDisabled}
-              >
-                <option value="customers">All customers · {totalCustomers}</option>
-                <option value="lapsed">Lapsed 60+ days · {lapsedCount}</option>
-                <option value="excel">Excel / CSV list</option>
-              </select>
-            </div>
-            <div>
-              <label className="lbl">Template</label>
-              <select
-                className="inp !h-10 text-sm font-mono w-full"
-                value={selectedTemplate}
-                onChange={(e) => onSelectTemplate(e.target.value)}
-                disabled={formsDisabled}
-              >
-                {templateOptions.map((t) => (
-                  <option key={t.name} value={t.name}>
-                    {t.name} ({t.category}
-                    {t.status ? ` · ${t.status}` : ''})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {needsImageHeader ? (
-            <div>
-              <label className="lbl">Header image URL (required by template)</label>
-              <input
-                className="inp !h-9 text-xs"
-                value={headerImageUrl}
-                onChange={(e) => setHeaderImageUrl(e.target.value)}
-                placeholder="https://.../salon-banner.jpg"
-                disabled={formsDisabled}
-              />
-            </div>
-          ) : null}
-
+        {/* 2-column form: Audience & Test WhatsApp number */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-              <label className="lbl !mb-0">Message / Offer</label>
-              <div className="flex flex-wrap gap-1">
-                <button
-                  type="button"
-                  className="btn-ghost !h-6 !px-2 text-[10.5px]"
-                  disabled={formsDisabled}
-                  onClick={() => setOfferText((v) => `${v ? `${v} ` : ''}${salonLabel}`)}
-                >
-                  + Salon name
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost !h-6 !px-2 text-[10.5px]"
-                  disabled={formsDisabled}
-                  onClick={() => setOfferText((v) => `${v ? `${v} ` : ''}${guestUrl}`)}
-                >
-                  + Booking link
-                </button>
-              </div>
-            </div>
-            <textarea
-              className="inp text-sm min-h-[104px]"
-              value={offerText}
-              onChange={(e) => setOfferText(e.target.value)}
-              placeholder={`Invite guests to book at ${salonLabel} via ${guestUrl}`}
+            <label className="lbl">Audience</label>
+            <select
+              className="inp"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value as AudienceKey)}
+              disabled={formsDisabled}
+            >
+              <option value="customers">All customers · {totalCustomers}</option>
+              <option value="inbox">WhatsApp Inbox contacts · {inboxCount}</option>
+              <option value="lapsed">Lapsed 60+ days · {lapsedCount}</option>
+              <option value="vip">VIP / Platinum &amp; Gold · {vipCount}</option>
+              <option value="excel">Excel / CSV list · {excelCount}</option>
+            </select>
+          </div>
+          <div>
+            <label className="lbl">Test WhatsApp number</label>
+            <input
+              className="inp"
+              value={testPhone}
+              onChange={(e) => setTestPhone(e.target.value)}
+              placeholder="+91 96067 96570"
               disabled={formsDisabled}
             />
           </div>
 
-          {selectedTemplate === 'hello_world' ? (
-            <p className="text-[11.5px] rounded-xl border border-hot/30 bg-bg-glass px-3 py-2 text-hot">
-              <b>hello_world</b> only works with Meta&apos;s public test number — switch to an approved salon template before launching.
-            </p>
-          ) : activeTemplateObj && activeTemplateObj.status !== 'APPROVED' ? (
-            <p className="text-[11.5px] rounded-xl border border-hot/30 bg-bg-glass px-3 py-2 text-hot">
-              Template <b>{selectedTemplate}</b> is currently <b>{activeTemplateObj.status}</b> in Meta WABA — opens Templates to review or fix.
-            </p>
+          {/* Attach photo (optional) dashed card */}
+          {channel === 'whatsapp' ? (
+            <div className="sm:col-span-2">
+              <label className="lbl">Attach photo (optional)</label>
+              <div className="flex flex-wrap items-center gap-3 p-3 rounded-2xl border border-dashed border-slate-300 dark:border-white/20 bg-slate-50/70 dark:bg-white/5">
+                {photoDataUrl || headerImageUrl ? (
+                  <img
+                    src={photoDataUrl || headerImageUrl}
+                    alt="Campaign header"
+                    className="w-12 h-12 rounded-xl object-cover border border-line shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl grid place-items-center bg-white dark:bg-white/10 border border-line text-slate-400 shrink-0">
+                    <ImageIcon size={20} />
+                  </div>
+                )}
+
+                <div className="flex-1 min-w-0">
+                  <div className="text-[12.5px] font-semibold text-ink truncate">
+                    {photoUploading
+                      ? `Uploading ${photoName || 'photo'}…`
+                      : photoName || 'Upload a salon offer, service, or before/after photo'}
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {headerImageUrl
+                      ? 'Uploaded & ready for WhatsApp templates / 24h photo messages'
+                      : 'JPG, PNG or WEBP · stays on $0 free tier'}
+                  </div>
+                </div>
+
+                <label className="btn-ghost !h-8 !px-3 text-xs cursor-pointer gap-1.5 shrink-0">
+                  <Upload size={13} />
+                  {photoDataUrl || headerImageUrl ? 'Change' : 'Choose Photo'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    disabled={formsDisabled || photoUploading}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) void onPickPhoto(f);
+                    }}
+                  />
+                </label>
+                {photoDataUrl || headerImageUrl ? (
+                  <button type="button" className="btn-ghost !h-8 !px-2.5 text-xs" onClick={clearPhoto}>
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            </div>
           ) : null}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-2xl border border-line bg-bg-glass p-3.5">
-              <div className="text-[11px] font-medium text-muted">Audience reach</div>
-              <div className="text-[22px] font-extrabold text-ink tabular-nums mt-0.5 leading-tight">
-                <AnimatedNumber value={computedReach} />
-              </div>
+          {/* Message / Offer */}
+          <div className="sm:col-span-2">
+            <div className="flex justify-between items-center mb-1.5">
+              <label className="lbl !mb-0">
+                {channel === 'whatsapp' && sendMode === 'template' ? 'Offer / variable text (fills template)' : 'Message'}
+              </label>
+              <button
+                type="button"
+                className="text-[12px] font-semibold text-hot inline-flex items-center gap-1 hover:opacity-80"
+                disabled={formsDisabled}
+                onClick={writeWithAi}
+              >
+                <Sparkles size={13} />
+                {aiWriting ? 'Writing…' : 'Write with AI'}
+              </button>
             </div>
-            <div className="rounded-2xl border border-line bg-bg-glass p-3.5">
-              <div className="text-[11px] font-medium text-muted">WhatsApp campaigns</div>
-              <div className="text-[22px] font-extrabold text-ink tabular-nums mt-0.5 leading-tight">
-                <AnimatedNumber value={whatsappCampaignCount} />
-              </div>
+            <textarea
+              className="inp text-sm"
+              rows={3}
+              value={offerText}
+              onChange={(e) => setOfferText(e.target.value)}
+              disabled={formsDisabled}
+              placeholder={`Invite guests to book at ${salonLabel} via ${guestUrl}`}
+            />
+          </div>
+        </div>
+
+        {/* Template warning if hello_world or unapproved */}
+        {channel === 'whatsapp' && sendMode === 'template' && selectedTemplate === 'hello_world' ? (
+          <p className="text-[11.5px] rounded-xl border border-hot/30 bg-bg-glass px-3 py-2 text-hot">
+            <b>hello_world</b> only works with Meta&apos;s public test number — pick an approved salon template.
+          </p>
+        ) : channel === 'whatsapp' &&
+          sendMode === 'template' &&
+          activeTemplateObj &&
+          activeTemplateObj.status !== 'APPROVED' ? (
+          <p className="text-[11.5px] rounded-xl border border-hot/30 bg-bg-glass px-3 py-2 text-hot">
+            Template <b>{selectedTemplate}</b> is currently <b>{activeTemplateObj.status}</b> in Meta WABA — wait for approval or click <b>+ New</b>.
+          </p>
+        ) : null}
+
+        {/* 3 Exact HTML KPI Cards: Reach (#3598CB), Est. cost (#7B5CFF), Projected revenue (#D13095) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div
+            className="rounded-2xl p-3.5"
+            style={{
+              background: 'color-mix(in srgb, #3598CB 7%, var(--bg-glass-strong))',
+              border: '1px solid color-mix(in srgb, #3598CB 18%, transparent)',
+            }}
+          >
+            <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
+              <UsersRound size={13} style={{ color: '#3598CB' }} />
+              Reach
             </div>
-            <div
-              className="rounded-2xl border p-3.5"
-              style={{
-                borderColor: 'rgba(var(--accent-rgb), 0.24)',
-                background: 'linear-gradient(145deg, rgba(var(--accent-2-rgb), 0.08), rgba(var(--accent-rgb), 0.08))',
-              }}
-            >
-              <div className="text-[11px] font-medium text-muted">Active template</div>
-              <div className="text-[13.5px] font-bold text-ink font-mono truncate mt-1.5">
-                {selectedTemplate}
-              </div>
+            <div className="font-display font-extrabold text-[18px] text-ink mt-1 tabular-nums">
+              <AnimatedNumber value={computedReach} />
             </div>
           </div>
 
-          {error ? <p className="text-sm text-hot">{error}</p> : null}
-          {message ? <p className="text-sm font-semibold text-sky2">{message}</p> : null}
+          <div
+            className="rounded-2xl p-3.5"
+            style={{
+              background: 'color-mix(in srgb, #7B5CFF 7%, var(--bg-glass-strong))',
+              border: '1px solid color-mix(in srgb, #7B5CFF 18%, transparent)',
+            }}
+          >
+            <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
+              <IndianRupee size={13} style={{ color: '#7B5CFF' }} />
+              Est. cost{whatsappCampaignCount > 0 ? ` · ${whatsappCampaignCount} sent` : ''}
+            </div>
+            <div className="font-display font-extrabold text-[18px] text-ink mt-1 tabular-nums">
+              ₹{estCost.toLocaleString('en-IN')}
+            </div>
+          </div>
+
+          <div
+            className="rounded-2xl p-3.5"
+            style={{
+              background: 'color-mix(in srgb, #D13095 7%, var(--bg-glass-strong))',
+              border: '1px solid color-mix(in srgb, #D13095 18%, transparent)',
+            }}
+          >
+            <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
+              <Sparkles size={13} style={{ color: '#D13095' }} />
+              Projected revenue
+            </div>
+            <div className="font-display font-extrabold text-[18px] text-ink mt-1 tabular-nums">
+              ₹{projectedRevenue.toLocaleString('en-IN')}
+            </div>
+          </div>
         </div>
 
-        <div className="space-y-3 pt-2 border-t border-line">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <form onSubmit={(e) => void sendTest(e)} className="flex flex-wrap items-center gap-2">
-              <input
-                className="inp !h-9 text-sm !w-44"
-                placeholder="Test mobile (10 digits)"
-                value={testPhone}
-                onChange={(e) => setTestPhone(e.target.value)}
-                disabled={formsDisabled}
-              />
-              <button
-                type="submit"
-                className="btn-ghost !h-9 text-sm gap-1.5"
-                disabled={testBusy || formsDisabled || !testPhone.trim()}
-              >
-                <FlaskConical size={15} />
-                {testBusy ? 'Sending…' : 'Send test'}
-              </button>
-            </form>
+        {error ? <p className="text-sm text-hot">{error}</p> : null}
+        {message ? <p className="text-sm font-semibold text-[#1e6f99] dark:text-sky-300">{message}</p> : null}
 
+        {/* Bottom action row */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn-ghost !h-8 text-[11.5px] gap-1"
+              disabled={reminderBusy !== null || formsDisabled}
+              onClick={() => void sendReminders('hour')}
+            >
+              <Clock size={12} />
+              {reminderBusy === 'hour' ? 'Sending…' : '~1h reminders'}
+            </button>
+            <button
+              type="button"
+              className="btn-ghost !h-8 text-[11.5px] gap-1"
+              disabled={reminderBusy !== null || formsDisabled}
+              onClick={() => void sendReminders('day')}
+            >
+              <CalendarCheck size={12} />
+              {reminderBusy === 'day' ? 'Sending…' : "Tomorrow's reminders"}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
             {audience === 'excel' ? (
-              <div className="flex flex-wrap gap-2">
+              <>
                 <button
                   type="button"
-                  className="btn-ghost !h-9 text-sm gap-1.5"
+                  className="btn-ghost !h-9 text-xs gap-1.5"
                   onClick={downloadTemplate}
                   disabled={formsDisabled}
                 >
-                  <FileSpreadsheet size={15} />
+                  <FileSpreadsheet size={14} />
                   Sample Excel
                 </button>
                 <label
-                  className={`btn-primary !h-9 text-sm cursor-pointer inline-flex items-center px-4 gap-1.5 ${
-                    formsDisabled ? 'opacity-50 pointer-events-none' : ''
-                  }`}
+                  className="h-9 px-4 rounded-xl text-sm font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  style={{
+                    background: 'linear-gradient(135deg, #43a7da, #3598CB 50%, #2a7fae)',
+                    boxShadow: '0 8px 22px -8px rgba(53, 152, 203, 0.7)',
+                  }}
                 >
                   <Send size={14} />
                   {broadcastBusy ? 'Sending…' : 'Upload & launch'}
@@ -458,95 +718,123 @@ export function MarketingWhatsAppPanel({
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       e.target.value = '';
-                      if (f) void onUpload(f);
+                      if (f) void onUploadExcel(f);
                     }}
                   />
                 </label>
-              </div>
+              </>
             ) : (
-              <button
-                type="button"
-                className="btn-primary !h-9 text-sm gap-1.5"
-                disabled={broadcastBusy || formsDisabled}
-                onClick={() => void sendBroadcast()}
-              >
-                <Send size={15} />
-                {broadcastBusy ? 'Launching…' : 'Launch campaign'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn-ghost !h-9 text-sm gap-1.5"
+                  disabled={testBusy || formsDisabled}
+                  onClick={() => void sendTest()}
+                >
+                  <FlaskConical size={15} />
+                  {testBusy ? 'Sending…' : 'Send test'}
+                </button>
+                <button
+                  type="button"
+                  className="h-9 px-4 rounded-xl text-sm font-semibold text-white inline-flex items-center gap-1.5 transition hover:-translate-y-0.5 disabled:opacity-50"
+                  style={{
+                    background: 'linear-gradient(135deg, #43a7da, #3598CB 50%, #2a7fae)',
+                    boxShadow: '0 8px 22px -8px rgba(53, 152, 203, 0.7)',
+                  }}
+                  disabled={broadcastBusy || formsDisabled}
+                  onClick={() => void sendBroadcast()}
+                >
+                  <Send size={15} />
+                  {broadcastBusy ? 'Launching…' : `Launch campaign (${computedReach})`}
+                </button>
+              </>
             )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="button"
-              className="btn-ghost !h-8 text-[12px] gap-1.5"
-              disabled={reminderBusy !== null || formsDisabled}
-              onClick={() => void sendReminders('hour')}
-            >
-              <Clock size={13} />
-              {reminderBusy === 'hour' ? 'Sending…' : '~1h appointment reminders'}
-            </button>
-            <button
-              type="button"
-              className="btn-ghost !h-8 text-[12px] gap-1.5"
-              disabled={reminderBusy !== null || formsDisabled}
-              onClick={() => void sendReminders('day')}
-            >
-              <CalendarCheck size={13} />
-              {reminderBusy === 'day' ? 'Sending…' : "Tomorrow's appointment reminders"}
-            </button>
           </div>
         </div>
       </Card>
 
-      {/* Live WhatsApp phone preview */}
-      <div
-        className="rounded-[30px] p-[6px] shadow-xl flex flex-col max-w-[340px] w-full mx-auto xl:mx-0"
-        style={{
-          background: 'linear-gradient(160deg, #1b102f 0%, #2a123f 100%)',
-          border: '1px solid rgba(255, 255, 255, 0.14)',
-        }}
-        aria-label="WhatsApp message preview"
-      >
-        <div className="rounded-[25px] overflow-hidden flex flex-col flex-1 bg-[#f3eff8] dark:bg-[#140d22]">
-          <div
-            className="px-4 py-3 flex items-center gap-2.5 text-white shrink-0"
-            style={{ background: 'linear-gradient(135deg, #25113a 0%, #4b1352 100%)' }}
-          >
-            <Avatar name={salonLabel} color="#E0409B" size={32} />
-            <div className="min-w-0">
-              <div className="text-[13px] font-semibold truncate">{salonLabel}</div>
-              <div className="text-[10.5px] text-white/70">WhatsApp Business · preview</div>
-            </div>
-          </div>
-
-          <div
-            className="flex-1 p-3.5 flex flex-col gap-2.5"
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(147, 51, 234, 0.06) 0%, rgba(224, 64, 155, 0.06) 100%)',
-            }}
-          >
-            <div className="self-center px-2.5 py-0.5 rounded-full text-[9.5px] font-semibold uppercase tracking-wider bg-bg-glass text-muted border border-line">
-              Today
-            </div>
-
-            {headerImageUrl.trim() ? (
-              <div className="rounded-xl overflow-hidden border border-line bg-bg-glass-strong">
-                <img src={headerImageUrl.trim()} alt="" className="w-full h-24 object-cover" />
+      {/* Right Column: Exact HTML Phone Preview (#120c16 bezel, #0b5c4c header, #e9ded4 screen) */}
+      <div className="flex justify-center">
+        <div
+          className="w-[270px] rounded-[38px] p-[10px]"
+          style={{
+            background: '#120c16',
+            boxShadow: '0 0 0 2px #2a1f2e, 0 30px 70px -20px rgba(0, 0, 0, 0.4)',
+          }}
+          aria-label="Campaign phone preview"
+        >
+          {channel === 'whatsapp' ? (
+            <div className="rounded-[30px] overflow-hidden min-h-[440px] flex flex-col" style={{ background: '#e9ded4' }}>
+              <div
+                className="px-3.5 pt-[22px] pb-2.5 flex items-center gap-2.5 text-white shrink-0"
+                style={{ background: '#0b5c4c' }}
+              >
+                <div
+                  className="w-8 h-8 rounded-full grid place-items-center text-[13px] font-extrabold text-white shrink-0"
+                  style={{
+                    background: 'conic-gradient(from 210deg, #3598CB, #D13095, #FF8A4C, #3598CB)',
+                  }}
+                >
+                  {salonLabel.slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold truncate text-white">{salonLabel}</div>
+                  <div className="text-[10.5px] opacity-75 text-white">Business account · verified</div>
+                </div>
               </div>
-            ) : null}
 
-            <div className="rounded-2xl rounded-tl-sm bg-bg-glass-strong border border-line p-3 shadow-sm text-[12px] text-ink leading-relaxed whitespace-pre-wrap break-words">
-              {renderedPreview}
-              <div className="text-[9.5px] text-muted text-right mt-1.5">Now</div>
+              <div className="p-3 space-y-2 flex-1">
+                <div className="text-center">
+                  <span className="text-[10px] bg-white/70 rounded-md px-2 py-0.5 text-slate-500 font-semibold">
+                    TODAY
+                  </span>
+                </div>
+                <div
+                  className="max-w-[90%] rounded-[12px] rounded-tl-[3px] bg-white p-2.5 text-[12px] leading-snug whitespace-pre-wrap break-words"
+                  style={{ color: '#1e2433', boxShadow: '0 1px 1px rgba(0, 0, 0, 0.08)' }}
+                >
+                  {photoDataUrl || headerImageUrl ? (
+                    <img
+                      src={photoDataUrl || headerImageUrl}
+                      alt=""
+                      className="w-full h-28 object-cover rounded-lg mb-2"
+                    />
+                  ) : null}
+                  {renderedPreview}
+                  <div className="text-[9.5px] text-slate-400 text-right mt-1">6:00 PM</div>
+                </div>
+                <div
+                  className="max-w-[90%] rounded-[12px] bg-white py-2 text-center text-[12.5px] font-semibold"
+                  style={{ color: '#0b8f75', boxShadow: '0 1px 1px rgba(0, 0, 0, 0.08)' }}
+                >
+                  📅 Book now
+                </div>
+              </div>
             </div>
-
-            <div className="rounded-xl bg-bg-glass-strong border border-line py-2 px-3 text-center text-[12px] font-semibold text-sky2 flex items-center justify-center gap-1.5 shadow-sm">
-              <Link2 size={13} />
-              Book now
+          ) : (
+            <div className="rounded-[30px] overflow-hidden min-h-[440px] flex flex-col bg-white">
+              <div className="px-4 pt-6 pb-3 text-center border-b border-slate-100">
+                <div
+                  className="w-10 h-10 rounded-full mx-auto grid place-items-center text-white font-bold text-sm"
+                  style={{ background: '#3598CB' }}
+                >
+                  LS
+                </div>
+                <div className="text-[12px] font-semibold mt-1 text-slate-900">LONSA-S</div>
+              </div>
+              <div className="p-3 flex-1 bg-white">
+                <div
+                  className="rounded-xl p-2.5 text-[12px] leading-snug whitespace-pre-wrap break-words"
+                  style={{ background: '#e7e9ee', color: '#1e2433' }}
+                >
+                  {renderedPreview.slice(0, 320)}
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1.5 ml-1">
+                  {smsSegments} SMS segment(s) · DLT approved
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

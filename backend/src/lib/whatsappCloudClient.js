@@ -120,6 +120,37 @@ export async function sendTextMessage(cfg, toE164, body) {
   return { dryRun: false, messageId: json?.messages?.[0]?.id ?? null, raw: json };
 }
 
+/** Free-form image (+ optional caption) inside customer 24h window. */
+export async function sendImageMessage(cfg, toE164, imageUrl, caption = '') {
+  const link = String(imageUrl ?? '').trim();
+  const cap = String(caption ?? '').trim().slice(0, 1024);
+  if (!link) {
+    return sendTextMessage(cfg, toE164, cap);
+  }
+  if (cfg.dryRun) {
+    return { dryRun: true, messageId: `dry_img_${Date.now()}`, preview: { to: toE164, imageUrl: link, caption: cap } };
+  }
+
+  const res = await fetch(graphUrl(cfg, '/messages'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to: toE164,
+      type: 'image',
+      image: { link, ...(cap ? { caption: cap } : {}) },
+    }),
+  });
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = metaError(json, `WhatsApp API ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return { dryRun: false, messageId: json?.messages?.[0]?.id ?? null, raw: json };
+}
+
 export async function listMessageTemplates(cfg) {
   if (cfg.dryRun && !cfg.businessAccountId) {
     return {

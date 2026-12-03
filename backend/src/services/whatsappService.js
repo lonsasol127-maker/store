@@ -126,24 +126,57 @@ export async function createTemplate(orgId, payload) {
     const skipped = [];
     const errors = [];
 
+    const templatePatch = {};
     for (const tpl of core) {
       if (onlyNames && !onlyNames.has(tpl.name)) continue;
-      if (!cfg.dryRun && existingNames.has(tpl.name)) {
-        skipped.push(tpl.name);
+
+      const existingMatch =
+        [tpl.name, `${tpl.name}_v2`, `${tpl.name}_v3`, `${tpl.name}_salon`].find((n) =>
+          existingNames.has(n),
+        ) ?? null;
+
+      if (!cfg.dryRun && existingMatch) {
+        skipped.push(existingMatch);
+        templatePatch[tpl.key] = existingMatch;
         continue;
       }
-      try {
-        const res = await whatsappCloudClient.createMessageTemplate(cfg, {
-          name: tpl.name,
-          category: tpl.category,
-          language: payload?.language || cfg.defaultLanguage || 'en',
-          body: tpl.body,
-          bodyExamples: tpl.bodyExamples,
-        });
-        created.push(res);
-      } catch (e) {
-        errors.push({ name: tpl.name, message: e.message ?? 'Create failed' });
+
+      const candidates = [tpl.name, `${tpl.name}_v2`, `${tpl.name}_v3`, `${tpl.name}_salon`];
+      let createdOk = false;
+      let lastErr = null;
+
+      for (const candidateName of candidates) {
+        if (!cfg.dryRun && existingNames.has(candidateName)) continue;
+        try {
+          const res = await whatsappCloudClient.createMessageTemplate(cfg, {
+            name: candidateName,
+            category: tpl.category,
+            language: payload?.language || cfg.defaultLanguage || 'en',
+            body: tpl.body,
+            bodyExamples: tpl.bodyExamples,
+          });
+          created.push(res);
+          templatePatch[tpl.key] = res.name || candidateName;
+          createdOk = true;
+          break;
+        } catch (e) {
+          lastErr = e;
+          const msg = String(e?.message ?? '').toLowerCase();
+          const isDeleteLock =
+            msg.includes('being deleted') ||
+            msg.includes('already exists') ||
+            msg.includes('rejected');
+          if (!isDeleteLock) break;
+        }
       }
+
+      if (!createdOk && lastErr) {
+        errors.push({ name: tpl.name, message: lastErr.message ?? 'Create failed' });
+      }
+    }
+
+    if (Object.keys(templatePatch).length > 0) {
+      await crmModel.mergeOrgWhatsappSettings(orgId, { templates: templatePatch }).catch(() => {});
     }
 
     return {
@@ -378,8 +411,51 @@ export function parseBroadcastItems(payload) {
   return items;
 }
 
+function personaliseCustomText(rawText, name, salonName, guestUrl) {
+  const first = String(name ?? '').trim().split(/\s+/)[0] || 'there';
+  return String(rawText ?? '')
+    .replace(/\{name\}/gi, first)
+    .replace(/\{branch\}|\{salon\}/gi, salonName)
+    .replace(/\{link\}|\{url\}/gi, guestUrl)
+    .trim();
+}
+
+async function sendOneCustomInboxMessage(orgId, { to, name, message, headerImageUrl }) {
+  const e164 = toWhatsAppE164(to);
+  if (!e164) {
+    const err = new Error(`Invalid phone: ${to}`);
+    err.status = 400;
+    throw err;
+  }
+  const cfg = await getOrgWhatsAppRuntime(orgId);
+  const text = String(message ?? '').trim();
+  if (!text && !headerImageUrl) {
+    const err = new Error('Message text or attached photo is required.');
+    err.status = 400;
+    throw err;
+  }
+  const result = headerImageUrl
+    ? await whatsappCloudClient.sendImageMessage(cfg, e164, headerImageUrl, text)
+    : await whatsappCloudClient.sendTextMessage(cfg, e164, text);
+
+  try {
+    const { recordOutboundTemplateMessage } = await import('./whatsappInboxService.js');
+    await recordOutboundTemplateMessage(orgId, {
+      to: e164,
+      name,
+      templateName: headerImageUrl ? 'custom_photo' : 'custom_message',
+      renderedBody: headerImageUrl ? `📷 ${text || 'Salon photo'}` : text,
+      providerMessageId: result.messageId,
+    });
+  } catch {
+    /* optional inbox mirror */
+  }
+  return { ok: true, dryRun: result.dryRun, messageId: result.messageId };
+}
+
 export async function broadcastTemplate(orgId, payload) {
   const cfg = await getOrgWhatsAppRuntime(orgId);
+  const mode = payload?.mode === 'custom' ? 'custom' : 'template';
   const category = payload?.category === 'MARKETING' ? 'MARKETING' : 'UTILITY';
   const templateName =
     String(payload?.templateName ?? '').trim() ||
@@ -388,25 +464,44 @@ export async function broadcastTemplate(orgId, payload) {
   const headerImageUrl = String(payload?.headerImageUrl ?? '').trim() || undefined;
 
   const { salonName, guestUrl } = await orgContextStrings(orgId);
-  const shape = await resolveTemplateShape(cfg, templateName, category);
+  const shape = mode === 'template' ? await resolveTemplateShape(cfg, templateName, category) : { bodyParamCount: 0, headerFormat: 'NONE', language: null, bodyText: '' };
   const language = payload?.language || shape.language || cfg.defaultLanguage;
 
-  if (shape.headerFormat === 'IMAGE' && !headerImageUrl) {
-    const err = new Error(`Template "${templateName}" has an IMAGE header in Meta. Paste a banner image URL to send.`);
+  if (mode === 'template' && shape.headerFormat === 'IMAGE' && !headerImageUrl) {
+    const err = new Error(`Template "${templateName}" has an IMAGE header in Meta. Attach a photo or paste a banner image URL to send.`);
     err.status = 400;
     throw err;
   }
 
   let items = parseBroadcastItems(payload);
 
-  if (audience === 'all_customers' || audience === 'customers') {
+  if (audience === 'all_customers' || audience === 'customers' || audience === 'vip') {
     const customers = await crmModel.listCustomers(orgId, {});
-    for (const c of customers) {
+    const filtered =
+      audience === 'vip'
+        ? customers.filter((c) => Number(c.visits ?? 0) >= 3 || Number(c.spend ?? 0) >= 5000)
+        : customers;
+    for (const c of filtered) {
       const e164 = toWhatsAppE164(c.phone);
       if (!e164) continue;
       items.push({
         phone: e164,
         name: c.full_name,
+        offer: String(payload?.offerText ?? '').trim(),
+        bodyParams: null,
+      });
+    }
+  }
+
+  if (audience === 'inbox') {
+    const { listThreads } = await import('../models/whatsappInboxModel.js');
+    const threads = (await listThreads(orgId).catch(() => [])) ?? [];
+    for (const th of threads) {
+      const e164 = toWhatsAppE164(th.waId || th.phone);
+      if (!e164) continue;
+      items.push({
+        phone: e164,
+        name: th.contactName || th.phone || 'Guest',
         offer: String(payload?.offerText ?? '').trim(),
         bodyParams: null,
       });
@@ -447,35 +542,45 @@ export async function broadcastTemplate(orgId, payload) {
     audience: audience === 'excel' ? 'Excel upload' : audience.replace(/_/g, ' '),
     status: 'SCHEDULED',
     reach: items.length,
-    template_name: templateName,
+    template_name: mode === 'custom' ? 'custom_24h_inbox' : templateName,
     message_category: category,
-    meta: { language, salonName },
+    meta: { language, salonName, mode },
   });
 
   const results = { sent: 0, failed: 0, dryRun: cfg.dryRun, errors: [] };
 
   for (const it of items) {
-    const bodyParams = it.bodyParams?.length
-      ? it.bodyParams
-      : fitBodyParams({
-          bodyParamCount: shape.bodyParamCount,
-          customerName: it.name,
-          offerText: it.offer || payload?.offerText,
-          salonName,
-          guestUrl,
-        });
     try {
-      await sendOneTemplate(orgId, {
-        to: it.phone,
-        name: it.name,
-        templateName,
-        category,
-        language,
-        bodyParams,
-        headerImageUrl,
-        renderedBody: renderTemplateInboxBody(templateName, bodyParams, shape.bodyText),
-        campaignId: campaign.id,
-      });
+      if (mode === 'custom') {
+        const msg = personaliseCustomText(it.offer || payload?.offerText, it.name, salonName, guestUrl);
+        await sendOneCustomInboxMessage(orgId, {
+          to: it.phone,
+          name: it.name,
+          message: msg,
+          headerImageUrl,
+        });
+      } else {
+        const bodyParams = it.bodyParams?.length
+          ? it.bodyParams
+          : fitBodyParams({
+              bodyParamCount: shape.bodyParamCount,
+              customerName: it.name,
+              offerText: it.offer || payload?.offerText,
+              salonName,
+              guestUrl,
+            });
+        await sendOneTemplate(orgId, {
+          to: it.phone,
+          name: it.name,
+          templateName,
+          category,
+          language,
+          bodyParams,
+          headerImageUrl,
+          renderedBody: renderTemplateInboxBody(templateName, bodyParams, shape.bodyText),
+          campaignId: campaign.id,
+        });
+      }
       results.sent += 1;
     } catch (e) {
       results.failed += 1;
@@ -495,19 +600,30 @@ export async function broadcastTemplate(orgId, payload) {
 
 export async function sendTestMessage(
   orgId,
-  { phone, templateName, category, language, bodyParams, headerImageUrl, offerText } = {},
+  { phone, mode = 'template', templateName, category, language, bodyParams, headerImageUrl, offerText } = {},
 ) {
   const cfg = await getOrgWhatsAppRuntime(orgId);
+  const { salonName, guestUrl } = await orgContextStrings(orgId);
+
+  if (mode === 'custom') {
+    const msg = personaliseCustomText(offerText, 'Test Guest', salonName, guestUrl);
+    return sendOneCustomInboxMessage(orgId, {
+      to: phone,
+      name: 'Test Guest',
+      message: msg,
+      headerImageUrl: String(headerImageUrl ?? '').trim() || undefined,
+    });
+  }
+
   const resolvedCategory = category === 'MARKETING' ? 'MARKETING' : 'UTILITY';
   const name =
     String(templateName ?? '').trim() ||
     (resolvedCategory === 'MARKETING' ? cfg.templates.marketing : cfg.templates.appointmentConfirmed);
 
-  const { salonName, guestUrl } = await orgContextStrings(orgId);
   const shape = await resolveTemplateShape(cfg, name, resolvedCategory);
 
   if (shape.headerFormat === 'IMAGE' && !String(headerImageUrl ?? '').trim()) {
-    const err = new Error(`Template "${name}" has an IMAGE header in Meta. Paste a banner image URL to send a test.`);
+    const err = new Error(`Template "${name}" has an IMAGE header in Meta. Attach a photo or paste a banner image URL to send a test.`);
     err.status = 400;
     throw err;
   }
