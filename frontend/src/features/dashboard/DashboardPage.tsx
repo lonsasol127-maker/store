@@ -98,16 +98,16 @@ const EMPTY_CHARTS: DashboardCharts = {
 };
 
 const STYLIST_RANK_STYLES = [
-  { avatar: '#9333EA', bar: 'linear-gradient(90deg, #9333EA 0%, #E0409B 100%)' },
-  { avatar: '#A855F7', bar: 'linear-gradient(90deg, #A855F7 0%, #E0409B 100%)' },
-  { avatar: '#E0409B', bar: 'linear-gradient(90deg, #E0409B 0%, #F59E7A 100%)' },
-  { avatar: '#F59E7A', bar: 'linear-gradient(90deg, #A855F7 0%, #F59E7A 100%)' },
-  { avatar: '#94A3B8', bar: 'linear-gradient(90deg, rgba(168,85,247,0.45) 0%, rgba(224,64,155,0.2) 100%)' },
+  { avatar: '#3598CB', bar: 'linear-gradient(90deg, #3598CB, #6cc4f0)' },
+  { avatar: '#7B5CFF', bar: 'linear-gradient(90deg, #7B5CFF, #a78bfa)' },
+  { avatar: '#D13095', bar: 'linear-gradient(90deg, #D13095, #ff6fc4)' },
+  { avatar: '#FF8A4C', bar: 'linear-gradient(90deg, #FF8A4C 0%, #fbbf24 100%)' },
+  { avatar: '#94A3B8', bar: 'linear-gradient(90deg, rgba(53,152,203,0.45) 0%, rgba(209,48,149,0.2) 100%)' },
 ] as const;
 
 function DashBar({
   pct,
-  color = '#E0409B',
+  color = '#3598CB',
   height = 6,
   fill,
 }: {
@@ -204,8 +204,9 @@ export function DashboardPage() {
         title={`${timeGreeting()}, ${firstName}`}
         subtitle={
           <>
+            <span className="text-muted">Here’s how </span>
             <span className="text-ink font-medium">{data.branch.name}</span>
-            <span className="text-muted"> · {formattedDate} · IST</span>
+            <span className="text-muted"> is doing · {formattedDate} · IST</span>
           </>
         }
         actions={
@@ -220,14 +221,36 @@ export function DashboardPage() {
               >
                 <ChevronLeft size={15} />
               </button>
-              <div className="relative inline-flex items-center h-8 px-2.5 rounded-lg text-[12.5px] font-semibold text-ink gap-1.5 hover:bg-bg-glass cursor-pointer select-none">
-                <CalendarDays size={14} className="text-sky2 shrink-0" />
-                <span className="tabular-nums">{shortDateLabel}</span>
+              <div className="relative inline-flex items-center">
+                <button
+                  type="button"
+                  className="inline-flex items-center h-8 px-2.5 rounded-lg text-[12.5px] font-semibold text-ink gap-1.5 hover:bg-bg-glass cursor-pointer select-none border-0 bg-transparent"
+                  aria-label="Select dashboard date"
+                  onClick={() => {
+                    const el = dateInputRef.current;
+                    if (!el) return;
+                    try {
+                      if (typeof el.showPicker === 'function') {
+                        el.showPicker();
+                      } else {
+                        el.focus();
+                        el.click();
+                      }
+                    } catch {
+                      el.focus();
+                      el.click();
+                    }
+                  }}
+                >
+                  <CalendarDays size={14} className="text-sky2 shrink-0" />
+                  <span className="tabular-nums">{shortDateLabel}</span>
+                </button>
                 <input
                   ref={dateInputRef}
                   type="date"
-                  aria-label="Select dashboard date"
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="pointer-events-none opacity-0 absolute inset-0 w-full h-full"
                   value={selectedDate}
                   onChange={(e) => {
                     if (e.target.value) setSelectedDate(e.target.value);
@@ -271,16 +294,26 @@ export function DashboardPage() {
           value={inr(data.summary.revenueToday)}
           numericValue={data.summary.revenueToday}
           formatValue={(n) => inr(Math.round(n))}
+          delta={data.summary.revenueToday > 0 ? 'Live' : 'Fresh'}
+          good
+          sub={
+            data.summary.revenueToday > 0
+              ? 'Synced live with POS & bookings'
+              : 'Waiting for first completed bill'
+          }
           icon={IndianRupee}
           tint="revenue"
           color={kpiAccentFor('revenue', isDark)}
           sparkline={spark.revenue}
         />
         <KpiCard
-          label="Appointments"
+          label={isToday ? 'Bookings today' : 'Appointments'}
           value={String(data.summary.bookingsToday)}
           numericValue={data.summary.bookingsToday}
           formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
+          delta="Live"
+          good
+          sub={`${data.summary.servicesDone ?? 0} completed · synced with Calendar`}
           icon={CalendarCheck}
           tint="bookings"
           color={kpiAccentFor('bookings', isDark)}
@@ -291,10 +324,12 @@ export function DashboardPage() {
           value={`${data.summary.noShowRate}%`}
           numericValue={data.summary.noShowRate}
           formatValue={(n) => `${Math.round(n * 10) / 10}%`}
+          delta={data.summary.noShowRate === 0 ? '0 missed' : `${data.summary.noShowRate}%`}
           icon={UserRoundX}
           tint="noShow"
           color={kpiAccentFor('noShow', isDark)}
           good={data.summary.noShowRate < 10}
+          sub="Live today · auto-updated"
           sparkline={spark.noShowRate}
         />
         <KpiCard
@@ -302,6 +337,9 @@ export function DashboardPage() {
           value={String(data.summary.newCustomers)}
           numericValue={data.summary.newCustomers}
           formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
+          delta="Synced"
+          good
+          sub="Built from live bookings"
           icon={UserRoundPlus}
           tint="customers"
           color={kpiAccentFor('customers', isDark)}
@@ -311,12 +349,15 @@ export function DashboardPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 mt-4 stagger">
         <div className="xl:col-span-8">
-          <RevenueTrendChart points={charts.revenueTrend7d} />
+          <RevenueTrendChart points={charts.revenueTrend7d} branchName={data.branch.name} />
         </div>
         <div className="xl:col-span-4">
           <DashBusinessAdvisor
             noShowRate={data.summary.noShowRate}
             newCustomers={data.summary.newCustomers}
+            revenueToday={data.summary.revenueToday}
+            bookingsToday={data.summary.bookingsToday}
+            branchName={data.branch.name}
             hourly={charts.revenueByHour}
           />
         </div>
@@ -344,7 +385,7 @@ export function DashboardPage() {
                     </span>
                     <span className="dash-branch-amt tabular-nums">{inr(b.revenueToday)}</span>
                   </div>
-                  <DashBar pct={pct} color={active ? '#E0409B' : 'var(--line-strong)'} />
+                  <DashBar pct={pct} color={active ? '#3598CB' : 'var(--line-strong)'} />
                 </li>
               );
             })}

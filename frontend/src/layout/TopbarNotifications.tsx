@@ -110,7 +110,7 @@ export function TopbarNotifications() {
         {showDot ? (
           <span
             className="absolute top-2 right-2 min-w-[8px] h-2 px-0.5 rounded-full bg-hot text-[0px]"
-            style={{ boxShadow: '0 0 8px #E0409B' }}
+            style={{ boxShadow: '0 0 8px #D13095' }}
             aria-hidden
           />
         ) : null}
@@ -140,7 +140,7 @@ export function TopbarNotifications() {
                         className={`notif-ic notif-${n.severity}`}
                         style={
                           n.severity === 'info'
-                            ? ({ '--c': '#A855F7' } as React.CSSProperties)
+                            ? ({ '--c': '#3598CB' } as React.CSSProperties)
                             : undefined
                         }
                       >

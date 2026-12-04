@@ -87,6 +87,25 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     apiFetch('/tenant/bootstrap')
       .then(async (r) => {
         if (!r.ok) {
+          if (r.status === 401) {
+            clearStoredTenant();
+            clearBootstrapCache();
+            invalidateApiCache();
+            if (!cancelled) {
+              setState({
+                ready: false,
+                error: null,
+                disconnected: null,
+                orgSlug: null,
+                orgName: null,
+                role: null,
+                staffAccess: null,
+                branchId: null,
+                branches: [],
+              });
+            }
+            return null;
+          }
           const body = (await r.json().catch(() => ({}))) as {
             error?: { code?: string; message?: string; orgName?: string | null; reason?: string | null };
           };

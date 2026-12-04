@@ -3,19 +3,15 @@ export type KpiTint = 'revenue' | 'bookings' | 'noShow' | 'customers';
 export type KpiSparkVariant = 'area' | 'bars' | 'waves' | 'line';
 
 const ACCENT: Record<KpiTint, string> = {
-  revenue: '#9333EA',
-  bookings: '#A855F7',
-  noShow: '#E0409B',
-  customers: '#F59E7A',
+  revenue: '#3598CB',
+  bookings: '#7B5CFF',
+  noShow: '#D13095',
+  customers: '#F07B3F',
 };
 
-const ACCENT_ALT: Partial<Record<KpiTint, string>> = {
-  revenue: '#E0409B',
-  bookings: '#E0409B',
-};
+const ACCENT_ALT: Partial<Record<KpiTint, string>> = {};
 
-export function kpiAccentFor(tint: KpiTint, isDark: boolean): string {
-  if (tint === 'revenue' && isDark) return '#A855F7';
+export function kpiAccentFor(tint: KpiTint, _isDark: boolean): string {
   return ACCENT[tint];
 }
 
@@ -26,14 +22,11 @@ export function kpiAccentAltFor(tint: KpiTint, _isDark: boolean): string | undef
 export function kpiSparkVariant(tint: KpiTint): KpiSparkVariant {
   switch (tint) {
     case 'revenue':
-      return 'area';
     case 'bookings':
-      return 'waves';
     case 'noShow':
-      return 'line';
     case 'customers':
-      return 'bars';
+      return 'area';
     default:
-      return 'bars';
+      return 'area';
   }
 }

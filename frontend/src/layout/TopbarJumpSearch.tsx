@@ -143,7 +143,7 @@ export function TopbarJumpSearch({ className = '' }: { className?: string }) {
         inputRef={inputRef}
         value={q}
         onChange={setQ}
-        placeholder="Search pages & jump to…"
+        placeholder="Search or jump to…"
         className="search-field-topbar"
         size="sm"
         showShortcutHint

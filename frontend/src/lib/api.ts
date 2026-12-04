@@ -1,7 +1,7 @@
 import { API_PREFIX, resolveApiBase } from '@lon-crm/shared';
-import { cachedGet, invalidateApiCache } from './apiCache';
+import { cachedGet, clearBootstrapCache, invalidateApiCache } from './apiCache';
 import { supabase } from './supabase';
-import { getStoredBranchId, getStoredOrgSlug } from './tenantStorage';
+import { clearStoredTenant, getStoredBranchId, getStoredOrgSlug } from './tenantStorage';
 
 function computeApiBase(): string {
   const browserOrigin =
@@ -16,20 +16,59 @@ function computeApiBase(): string {
 const API_BASE = computeApiBase();
 
 let readAccessToken: (() => string | null | undefined) | null = null;
+let refreshInFlight: Promise<string | null> | null = null;
+let signingOutOn401 = false;
 
-/** Lets API calls use the React session token (avoids getSession() races right after login). */
+/** Fallback token reader when auth session state updates immediately after login. */
 export function registerApiAccessToken(reader: () => string | null | undefined) {
   readAccessToken = reader;
 }
 
 async function resolveAccessToken(): Promise<string | null> {
+  if (supabase) {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) return data.session.access_token;
+  }
   const fromCtx = readAccessToken?.() ?? null;
   if (fromCtx) return fromCtx;
   if (!supabase) return null;
-  const { data: refreshed } = await supabase.auth.getSession();
-  if (refreshed.session?.access_token) return refreshed.session.access_token;
   const { data: userData } = await supabase.auth.getUser();
   return userData.user ? (await supabase.auth.getSession()).data.session?.access_token ?? null : null;
+}
+
+async function refreshSessionSingleFlight(): Promise<string | null> {
+  if (!supabase) return null;
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = supabase.auth
+    .refreshSession()
+    .then(({ data, error }) => {
+      if (error || !data.session?.access_token) return null;
+      return data.session.access_token;
+    })
+    .catch(() => null)
+    .finally(() => {
+      refreshInFlight = null;
+    });
+  return refreshInFlight;
+}
+
+async function handlePermanent401(): Promise<void> {
+  if (signingOutOn401) return;
+  signingOutOn401 = true;
+  try {
+    clearBootstrapCache();
+    clearStoredTenant();
+    invalidateApiCache();
+    if (supabase) {
+      await supabase.auth.signOut({ scope: 'local' });
+    }
+  } catch {
+    // Ignore sign-out cleanup failures
+  } finally {
+    window.setTimeout(() => {
+      signingOutOn401 = false;
+    }, 1500);
+  }
 }
 
 export function getApiBaseUrl(): string {
@@ -42,13 +81,16 @@ export async function apiFetch(input: string, init: RequestInit = {}) {
   const adminRoute = /\/admin(\/|$)/.test(input);
   const bootstrapRoute = /\/tenant\/bootstrap/.test(input);
   const publicRoute = /\/public\//.test(input);
+  const superadminCheckRoute = /\/auth\/superadmin/.test(input);
+  const skipAuth = import.meta.env.VITE_SKIP_AUTH === 'true';
+
   const orgSlug = getStoredOrgSlug();
   if (!adminRoute && !bootstrapRoute && !publicRoute && orgSlug) {
     headers.set('X-Org-Id', orgSlug);
   }
   const branchId = getStoredBranchId();
   if (!adminRoute && !publicRoute && branchId) headers.set('X-Branch-Id', branchId);
-  if (import.meta.env.VITE_SKIP_AUTH === 'true') {
+  if (skipAuth) {
     headers.set('X-Dev-Role', 'manager');
   }
 
@@ -76,10 +118,35 @@ export async function apiFetch(input: string, init: RequestInit = {}) {
     !path.includes('/tenant/bootstrap') &&
     !path.includes('/notifications');
 
-  if (useCache) {
-    return cachedGet(url, () => fetch(url, { ...init, headers, credentials: 'include', mode: 'cors' }));
+  const skip401Recovery = publicRoute || skipAuth || superadminCheckRoute || !supabase;
+
+  async function runWithAuthRetry(): Promise<Response> {
+    const res = await fetch(url, { ...init, headers, credentials: 'include', mode: 'cors' });
+    if (res.status !== 401 || skip401Recovery) return res;
+
+    const freshToken = await refreshSessionSingleFlight();
+    if (freshToken) {
+      const retryHeaders = new Headers(headers);
+      retryHeaders.set('Authorization', `Bearer ${freshToken}`);
+      const retryRes = await fetch(url, {
+        ...init,
+        headers: retryHeaders,
+        credentials: 'include',
+        mode: 'cors',
+      });
+      if (retryRes.status !== 401) return retryRes;
+      await handlePermanent401();
+      return retryRes;
+    }
+
+    await handlePermanent401();
+    return res;
   }
-  return fetch(url, { ...init, headers, credentials: 'include', mode: 'cors' });
+
+  if (useCache) {
+    return cachedGet(url, runWithAuthRetry);
+  }
+  return runWithAuthRetry();
 }
 
 /** Avoid infinite spinners when the API is down or VITE_API_URL points at localhost. */

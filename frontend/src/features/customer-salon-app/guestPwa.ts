@@ -38,9 +38,9 @@ function setHeadLink(rel: string, href: string, type?: string) {
 /** Per-salon PWA title; tab/install icon uses the shared platform guest logo when provided. */
 export function applyGuestWebAppMeta(
   salonName: string,
-  opts?: { themeColor?: string; logoUrl?: string | null },
+  opts?: { themeColor?: string; logoUrl?: string | null; orgSlug?: string },
 ) {
-  const themeColor = opts?.themeColor ?? '#D13095';
+  const themeColor = opts?.themeColor ?? '#1D0D2E';
   const title = salonName.trim() || 'Salon app';
   document.title = title;
 
@@ -50,9 +50,11 @@ export function applyGuestWebAppMeta(
   const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (theme) theme.content = themeColor;
 
-  const logo = effectiveGuestAppSealUrl(opts?.logoUrl);
-  const isDefault = logo === DEFAULT_GUEST_APP_SEAL;
-  setHeadLink('icon', logo, isDefault ? undefined : 'image/png');
+  const logo = opts?.orgSlug
+    ? `/api/v1/public/guest/icon.svg?org=${encodeURIComponent(opts.orgSlug)}`
+    : effectiveGuestAppSealUrl(opts?.logoUrl);
+  const isSvg = logo.includes('/icon.svg');
+  setHeadLink('icon', logo, isSvg ? 'image/svg+xml' : logo === DEFAULT_GUEST_APP_SEAL ? undefined : 'image/png');
   setHeadLink('apple-touch-icon', logo);
 }
 

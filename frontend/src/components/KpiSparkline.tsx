@@ -25,8 +25,8 @@ function smoothPath(pts: { x: number; y: number }[]) {
 
 export function KpiSparkline({
   values,
-  color = '#E0409B',
-  colorAlt = '#A855F7',
+  color = '#3598CB',
+  colorAlt = '#D13095',
   variant = 'bars',
   className = '',
 }: Props) {
@@ -73,22 +73,25 @@ export function KpiSparkline({
 
   const gradId = useId().replace(/:/g, '');
   const gradId2 = `${gradId}-b`;
-  const w = 132;
-  const h = 52;
-  const pad = { t: 8, b: 6, l: 2, r: 2 };
+  const w = 120;
+  const h = 36;
+  const pad = { t: 4, b: 4, l: 0, r: 0 };
   const plotW = w - pad.l - pad.r;
   const plotH = h - pad.t - pad.b;
   const n = values.length;
+  const minVal = Math.min(...values);
+  const maxVal = Math.max(...values);
+  const span = maxVal - minVal || 1;
 
   const pts = values.map((v, i) => {
     const x = pad.l + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
-    const y = pad.t + plotH - (v / max) * plotH;
+    const y = maxVal === 0 ? h - pad.b : h - pad.b - ((v - minVal) / span) * plotH;
     return { x, y, v };
   });
 
   const lineD = smoothPath(pts);
   const baseY = pad.t + plotH;
-  const areaD = `${lineD} L ${pts[pts.length - 1].x} ${baseY} L ${pts[0].x} ${baseY} Z`;
+  const areaD = `${lineD} L ${w} ${h} L 0 ${h} Z`;
 
   if (variant === 'line') {
     return (
@@ -159,14 +162,14 @@ export function KpiSparkline({
 
   return (
     <svg
-      className={`kpi-sparkline kpi-sparkline--area ${className}`.trim()}
+      className={`kpi-sparkline kpi-sparkline--area overflow-visible ${className}`.trim()}
       viewBox={`0 0 ${w} ${h}`}
       preserveAspectRatio="none"
       aria-hidden
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.32" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -175,10 +178,11 @@ export function KpiSparkline({
         d={lineD}
         fill="none"
         stroke={color}
-        strokeWidth="2.25"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
+        style={{ filter: `drop-shadow(0 2px 5px ${color})` }}
       />
     </svg>
   );

@@ -88,7 +88,7 @@ export function EditStaffMemberForm({ actorRole, staff, onSaved, onCancel }: Pro
           <Input
             id="edit-staff-color"
             type="color"
-            value={displayColor.startsWith('#') ? displayColor : '#9333EA'}
+            value={displayColor.startsWith('#') ? displayColor : '#3598CB'}
             onChange={(e) => setDisplayColor(e.target.value)}
             className="h-10 w-14 p-1 cursor-pointer"
           />
@@ -99,7 +99,7 @@ export function EditStaffMemberForm({ actorRole, staff, onSaved, onCancel }: Pro
             id="edit-staff-color-hex"
             value={displayColor}
             onChange={(e) => setDisplayColor(e.target.value)}
-            placeholder="#9333EA"
+            placeholder="#3598CB"
           />
         </div>
       </div>

@@ -2,7 +2,7 @@ import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { KpiSparkline } from '@/components/KpiSparkline';
 import { kpiAccentAltFor, kpiSparkVariant, type KpiTint } from '@/lib/kpiTints';
 import { useTheme } from '@/context/ThemeContext';
-import type { LucideIcon } from 'lucide-react';
+import { TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
 
 type Props = {
   label: string;
@@ -52,37 +52,38 @@ export function KpiCard({
   return (
     <div
       className={`card kpi relative overflow-hidden ${kpiTintClass(tint)} ${
-        refLayout ? 'kpi--ref' : hasTrend ? 'kpi--with-trend' : 'kpi--compact'
+        refLayout ? 'kpi-html-card' : hasTrend ? 'kpi--with-trend' : 'kpi--compact'
       }`.trim()}
       style={{ '--c': color } as React.CSSProperties}
     >
       <div className="kpi-glow" />
       {refLayout ? (
-        <div className="kpi-ref-grid relative">
-          <div className="kpi-ref-copy min-w-0">
-            <div className="kpi-ref-label-row">
-              <div className="kpi-ic kpi-ic--sm shrink-0">
-                <Icon size={16} strokeWidth={2} />
-              </div>
-              <div className="text-[12px] font-semibold kpi-label leading-tight">{label}</div>
-            </div>
-            <div className="kpi-value text-[26px] sm:text-[28px] leading-none font-extrabold tracking-tight tabular-nums mt-2">
-              {renderedValue}
+        <>
+          <div className="kpi-html-top">
+            <div className="kpi-html-ic">
+              <Icon size={17} strokeWidth={1.9} />
             </div>
             {delta ? (
-              <span className={`delta delta--kpi mt-2 inline-flex ${good !== false ? 'good' : 'bad'}`}>{delta}</span>
+              <span className={`delta ${good !== false ? 'good' : 'bad'}`}>
+                {good === false ? <TrendingDown size={13} /> : <TrendingUp size={13} />}
+                {delta}
+              </span>
             ) : null}
-            {sub ? <div className="text-[11px] kpi-sub mt-1.5">{sub}</div> : null}
           </div>
-          <div className="kpi-ref-chart" aria-hidden>
-            <KpiSparkline
-              values={sparkline!}
-              color={color}
-              colorAlt={colorAlt}
-              variant={sparkVariant}
-            />
+          <div className="kpi-html-label">{label}</div>
+          <div className="kpi-html-mid">
+            <div className="kpi-html-value">{renderedValue}</div>
+            <div className="kpi-html-spark" aria-hidden>
+              <KpiSparkline
+                values={sparkline!}
+                color={color}
+                colorAlt={colorAlt}
+                variant={sparkVariant}
+              />
+            </div>
           </div>
-        </div>
+          {sub ? <div className="kpi-html-sub">{sub}</div> : null}
+        </>
       ) : (
         <>
           <div className="relative kpi-top flex items-start gap-3">

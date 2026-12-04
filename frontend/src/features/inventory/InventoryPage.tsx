@@ -195,12 +195,22 @@ export function InventoryPage() {
       </div>
 
       {data.lowStock.length ? (
-        <Card className="mb-4 border-hot/30 form-alert-error">
-          <p className="text-[13px] font-semibold text-hot">Reorder needed</p>
-          <p className="text-[12px] text-secondary mt-1">
-            {data.lowStock.length} below minimum — {data.lowStock.map((p) => p.name).join(', ')}
-          </p>
-        </Card>
+        <div className="alert-hot flex items-center gap-4 mb-5 view-enter">
+          <div
+            className="w-11 h-11 rounded-2xl grid place-items-center shrink-0"
+            style={{ background: 'rgba(255, 255, 255, 0.18)' }}
+          >
+            <TriangleAlert size={20} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-[15.5px]">
+              {data.lowStock.length} product{data.lowStock.length === 1 ? '' : 's'} below reorder level
+            </div>
+            <div className="text-[12.5px] text-white/80 truncate mt-0.5">
+              {data.lowStock.map((p) => p.name).join(' · ')}
+            </div>
+          </div>
+        </div>
       ) : null}
 
       <Card padding={false} className="tbl-card">

@@ -1,7 +1,7 @@
 import { invalidateApiCache } from '@/lib/apiCache';
 import { setStoredTenant } from '@/lib/tenantStorage';
 import { useTenant } from '@/context/TenantContext';
-import { ChevronDown } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 type Props = {
@@ -48,10 +48,14 @@ export function BranchSwitcher({ className = '', variant = 'topbar' }: Props) {
         aria-expanded={open}
         title={`Branch: ${branchName}`}
       >
-        <span className="branch-switcher-trigger-label">{branchName}</span>
-        {tenant.branches.length > 1 ? (
-          <ChevronDown size={14} className="text-[var(--shell-muted)] shrink-0" />
-        ) : null}
+        <span className="live-dot" aria-hidden />
+        <div className="text-left leading-tight">
+          <div className="topbar-kicker">Branch</div>
+          <div className="text-[13px] font-semibold text-white branch-switcher-trigger-label">
+            {branchName}
+          </div>
+        </div>
+        <ChevronsUpDown size={14} className="text-white/45 shrink-0" />
       </button>
       {open && tenant.branches.length > 1 ? (
         <div className="dropdown branch-switcher-menu branch-switcher-menu--topbar">

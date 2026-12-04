@@ -420,10 +420,10 @@ export function StaffPage() {
           </Card>
 
           {(topPerformer && topPerformer.revenue > 0) || missingSchedule ? (
-            <Card className="p-5 ai-insight">
-              <div className="flex items-center gap-2 text-[12px] font-bold text-ink">
-                <Sparkles size={14} className="text-sky2" />
-                Staffing insight
+            <Card variant="ai" padding={false} className="p-5">
+              <div className="flex items-center gap-2 text-[12px] font-bold text-hot">
+                <Sparkles size={14} />
+                AI staffing insight
               </div>
               <p className="text-[12.5px] text-secondary mt-2 leading-relaxed">
                 {topPerformer && topPerformer.revenue > 0 ? (
@@ -441,7 +441,7 @@ export function StaffPage() {
               {missingSchedule && canManage ? (
                 <button
                   type="button"
-                  className="btn-primary !h-8 !px-3 text-[12px] mt-3"
+                  className="btn-ai !h-8 !px-3 text-[12px] mt-3"
                   onClick={() => setEditTarget(missingSchedule)}
                 >
                   Set {missingSchedule.name.split(' ')[0]}&apos;s shift

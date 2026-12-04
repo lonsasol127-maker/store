@@ -162,6 +162,110 @@ publicApp.get(
   }),
 );
 
+function escapeXml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function wrapSalonCrestLines(rawName) {
+  const clean = String(rawName ?? 'SALON').trim().replace(/\s+/g, ' ').toUpperCase();
+  const words = clean.split(' ').filter(Boolean);
+  if (!words.length) return ['SALON'];
+  if (words.length <= 3) return words;
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= 10 || !cur) {
+      cur = next;
+    } else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
+}
+
+function buildSalonCrestSvg(salonName, maskable = false) {
+  const lines = wrapSalonCrestLines(salonName);
+  const longest = Math.max(...lines.map((l) => l.length), 4);
+  const fontSize = longest <= 6 ? 42 : longest <= 9 ? 34 : longest <= 12 ? 27 : 22;
+  const lineHeight = Math.round(fontSize * 1.18);
+  const startY = 264 - ((lines.length - 1) * lineHeight) / 2;
+  const scale = maskable ? 0.8 : 0.94;
+  const tx = 256 * (1 - scale);
+
+  const textEls = lines
+    .map(
+      (line, idx) =>
+        `<text x="256" y="${Math.round(startY + idx * lineHeight)}" text-anchor="middle" dominant-baseline="central" font-family="Georgia, 'Times New Roman', serif" font-size="${fontSize}" font-weight="500" letter-spacing="2.5" fill="#F0D9D0">${escapeXml(line)}</text>`,
+    )
+    .join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#1D0D2E"/>
+  <g transform="translate(${tx.toFixed(1)}, ${tx.toFixed(1)}) scale(${scale})">
+    <circle cx="256" cy="264" r="144" fill="none" stroke="#C99E92" stroke-width="3.2"/>
+    <circle cx="256" cy="264" r="134" fill="none" stroke="#DFB9AD" stroke-width="1.6"/>
+    <circle cx="256" cy="264" r="168" fill="none" stroke="#C99E92" stroke-width="1.4" stroke-dasharray="4 7" opacity="0.7"/>
+    <circle cx="256" cy="264" r="186" fill="none" stroke="#D9B2A6" stroke-width="1.2" stroke-dasharray="2 10" opacity="0.55"/>
+    <!-- Top Crown -->
+    <g transform="translate(256, 86)" fill="none" stroke="#E2BDB1" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-26 14 L-32 -8 L-14 4 L0 -14 L14 4 L32 -8 L26 14 Z" fill="#1D0D2E"/>
+      <line x1="-24" y1="20" x2="24" y2="20"/>
+      <circle cx="-32" cy="-11" r="2.2" fill="#E2BDB1"/>
+      <circle cx="0" cy="-17" r="2.6" fill="#E2BDB1"/>
+      <circle cx="32" cy="-11" r="2.2" fill="#E2BDB1"/>
+    </g>
+    <!-- Ornate Floral Wreath Accents (Top/Bottom/Sides) -->
+    <g fill="#D8B0A4" opacity="0.92">
+      <path d="M256 108 L262 118 L256 128 L250 118 Z"/>
+      <path d="M256 400 L262 410 L256 420 L250 410 Z"/>
+      <path d="M88 264 L98 258 L108 264 L98 270 Z"/>
+      <path d="M404 264 L414 258 L424 264 L414 270 Z"/>
+    </g>
+    <g fill="none" stroke="#C99E92" stroke-width="1.8" stroke-linecap="round" opacity="0.88">
+      <path d="M220 116 Q170 128 136 168 Q110 202 104 246"/>
+      <path d="M292 116 Q342 128 376 168 Q402 202 408 246"/>
+      <path d="M104 282 Q110 326 136 360 Q170 400 220 412"/>
+      <path d="M408 282 Q402 326 376 360 Q342 400 292 412"/>
+      <path d="M190 128 Q176 112 162 122 Q178 134 190 128 Z"/>
+      <path d="M322 128 Q336 112 350 122 Q334 134 322 128 Z"/>
+      <path d="M144 166 Q124 156 116 172 Q134 178 144 166 Z"/>
+      <path d="M368 166 Q388 156 396 172 Q378 178 368 166 Z"/>
+      <path d="M116 216 Q96 212 94 228 Q110 230 116 216 Z"/>
+      <path d="M396 216 Q416 212 418 228 Q402 230 396 216 Z"/>
+      <path d="M116 312 Q96 316 94 300 Q110 298 116 312 Z"/>
+      <path d="M396 312 Q416 316 418 300 Q402 298 396 312 Z"/>
+      <path d="M144 362 Q124 372 116 356 Q134 350 144 362 Z"/>
+      <path d="M368 362 Q388 372 396 356 Q378 350 368 362 Z"/>
+      <path d="M190 400 Q176 416 162 406 Q178 394 190 400 Z"/>
+      <path d="M322 400 Q336 416 350 406 Q334 394 322 400 Z"/>
+    </g>
+    ${textEls}
+  </g>
+</svg>`;
+}
+
+/** Dynamic per-salon ornate crest icon (used for PWA launcher icon & splash screen). */
+publicApp.get(
+  `${API_PREFIX}/public/guest/icon.svg`,
+  asyncHandler(async (req, res) => {
+    const orgKey = String(req.query.org ?? 'lon-demo').trim();
+    const org = await findOrganizationByIdOrSlug(orgKey);
+    const name = org?.name ?? 'Salon';
+    const maskable = req.query.maskable === '1' || req.query.maskable === 'true';
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('image/svg+xml');
+    res.send(buildSalonCrestSvg(name, maskable));
+  }),
+);
+
 /** Per-salon PWA manifest — start_url / scope = Smart Link so “Install app” opens this salon. */
 publicApp.get(
   `${API_PREFIX}/public/guest/manifest.webmanifest`,
@@ -176,12 +280,7 @@ publicApp.get(
       (branding.wordmarkLine2 || branding.wordmarkLine1 || name).replace(/\s+/g, ' ').trim().slice(0, 12) ||
       'Salon';
     const startUrl = `/s/${encodeURIComponent(slug)}`;
-    const rawLogoUrl =
-      typeof branding.logoUrl === 'string' && branding.logoUrl.trim() ? branding.logoUrl.trim() : '';
-    const customLogoUrl =
-      rawLogoUrl && rawLogoUrl !== DEFAULT_GUEST_APP_SEAL && rawLogoUrl !== '/brand/lonsa-emblem.png'
-        ? rawLogoUrl
-        : '';
+    const iconBase = `${API_PREFIX}/public/guest/icon.svg?org=${encodeURIComponent(slug)}`;
 
     const manifest = {
       id: startUrl,
@@ -192,14 +291,12 @@ publicApp.get(
       scope: startUrl,
       display: 'standalone',
       display_override: ['standalone', 'minimal-ui'],
-      background_color: '#16052B',
-      theme_color: '#D13095',
+      background_color: '#1D0D2E',
+      theme_color: '#1D0D2E',
       orientation: 'portrait-primary',
       icons: [
-        { src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: '/icons/icon-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
-        ...(customLogoUrl ? [{ src: customLogoUrl, sizes: '512x512', purpose: 'any' }] : []),
+        { src: iconBase, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        { src: `${iconBase}&maskable=1`, sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
       ],
     };
 

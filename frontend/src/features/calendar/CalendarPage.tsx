@@ -266,7 +266,7 @@ export function CalendarPage() {
                         className="cal-util-fill"
                         style={{
                           width: `${util}%`,
-                          background: `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 65%, #f3e8ff))`,
+                          background: `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 65%, #e0f2fe))`,
                         }}
                       />
                     </div>

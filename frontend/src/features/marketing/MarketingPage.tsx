@@ -467,28 +467,14 @@ function ReactivationCard({
   onSendAll: () => void;
 }) {
   return (
-    <div
-      className="card p-5 flex flex-col justify-between gap-3"
-      style={{
-        background:
-          'radial-gradient(420px 260px at 100% 0%, rgba(209, 48, 149, 0.14), transparent 70%), radial-gradient(360px 260px at 0% 100%, rgba(123, 92, 255, 0.10), transparent 70%), var(--bg-glass-strong)',
-        boxShadow: '0 0 0 1px rgba(209, 48, 149, 0.22), 0 18px 50px -18px rgba(209, 48, 149, 0.35)',
-      }}
-    >
+    <div className="card card-ai p-5 flex flex-col justify-between gap-3">
       <div>
         <div className="flex items-start justify-between gap-2 mb-3">
           <div>
             <h2 className="font-semibold text-ink text-[15px]">Customer reactivation</h2>
             <p className="text-[12px] text-muted">60+ days since last visit · {lapsed.length} ready</p>
           </div>
-          <div
-            className="w-7 h-7 rounded-full shrink-0"
-            style={{
-              background: 'radial-gradient(circle at 30% 30%, #7fd0fa, #D13095 62%, #7B5CFF)',
-              boxShadow: '0 0 18px rgba(209, 48, 149, 0.45)',
-            }}
-            aria-hidden="true"
-          />
+          <div className="ai-orb sm shrink-0" aria-hidden="true" />
         </div>
 
         {notice ? <p className="text-[12px] font-semibold text-sky2 mb-2">{notice}</p> : null}

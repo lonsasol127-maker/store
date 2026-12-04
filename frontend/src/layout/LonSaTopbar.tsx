@@ -5,9 +5,10 @@ import { useTenant } from '@/context/TenantContext';
 import { TopbarJumpSearch } from '@/layout/TopbarJumpSearch';
 import { TopbarNotifications } from '@/layout/TopbarNotifications';
 import { BOOK_APPOINTMENT_EVENT } from '@/lib/bookAppointment';
-import { hasPermission } from '@lon-crm/shared';
+import { ROUTE_PERMISSIONS } from '@/lib/routeAccess';
+import { canAccessPath, hasPermission } from '@lon-crm/shared';
 import { Menu, Plus, Search } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 
 type Props = {
@@ -21,6 +22,8 @@ export function LonSaTopbar({ onMenuClick }: Props) {
   const canBook = Boolean(
     tenant.role && hasPermission(tenant.role, 'calendar:write', tenant.staffAccess),
   );
+  const canAccessAi =
+    !tenant.role || canAccessPath(tenant.role, '/ai', tenant.staffAccess, ROUTE_PERMISSIONS);
   const [mobileSearch, setMobileSearch] = useState(false);
 
   function openNewAppointment() {
@@ -48,15 +51,17 @@ export function LonSaTopbar({ onMenuClick }: Props) {
         </div>
       </div>
 
-      {tenant.branches.length > 1 ? (
+      {tenant.branches.length > 0 ? (
         <BranchSwitcher variant="topbar" className="hidden md:block shrink-0" />
       ) : null}
 
       <div
-        className={`topbar-search-wrap hidden sm:flex flex-1 justify-center min-w-0 px-1 ${mobileSearch ? '!flex sm:!flex' : ''}`}
+        className={`topbar-search-wrap hidden sm:flex flex-1 lg:max-w-[340px] min-w-0 px-1 ${mobileSearch ? '!flex sm:!flex' : ''}`}
       >
         <TopbarJumpSearch />
       </div>
+
+      <div className="hidden lg:block flex-1" />
 
       <button
         type="button"
@@ -67,8 +72,31 @@ export function LonSaTopbar({ onMenuClick }: Props) {
         <Search size={20} />
       </button>
 
-      <div className="topbar-actions flex items-center gap-1 sm:gap-2 shrink-0">
+      <div className="topbar-actions flex items-center gap-1.5 sm:gap-2 shrink-0">
         <ThemeToggle variant="topbar" />
+        {canAccessAi ? (
+          <Link to="/ai" className="top-btn topbar-voice-pill hidden xl:inline-flex">
+            <span className="live-dot pink" aria-hidden />
+            <span className="topbar-voice-pill-text">AI Receptionist live</span>
+            <span className="wave" aria-hidden>
+              <span />
+              <span />
+              <span />
+              <span />
+            </span>
+          </Link>
+        ) : (
+          <div className="top-btn topbar-voice-pill hidden xl:inline-flex">
+            <span className="live-dot pink" aria-hidden />
+            <span className="topbar-voice-pill-text">AI Receptionist live</span>
+            <span className="wave" aria-hidden>
+              <span />
+              <span />
+              <span />
+              <span />
+            </span>
+          </div>
+        )}
         <TopbarNotifications />
         {canBook ? (
           <button type="button" className="btn-primary topbar-cta shrink-0" onClick={openNewAppointment}>

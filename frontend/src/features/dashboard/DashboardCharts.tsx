@@ -30,9 +30,9 @@ export type TopServiceRow = {
 };
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
-  IN_PROGRESS: { label: 'In chair', color: '#9333EA' },
-  COMPLETED: { label: 'Completed', color: '#A855F7' },
-  SCHEDULED: { label: 'Scheduled', color: '#E0409B' },
+  IN_PROGRESS: { label: 'In chair', color: '#7B5CFF' },
+  COMPLETED: { label: 'Completed', color: '#10B981' },
+  SCHEDULED: { label: 'Scheduled', color: '#3598CB' },
   NO_SHOW: { label: 'No-show', color: '#F59E7A' },
   CANCELLED: { label: 'Cancelled', color: '#64748B' },
 };
@@ -42,7 +42,7 @@ function statusLabel(status: string) {
 }
 
 function statusColor(status: string) {
-  return STATUS_META[status]?.color ?? '#A855F7';
+  return STATUS_META[status]?.color ?? '#3598CB';
 }
 
 function niceCeil(n: number) {
@@ -74,9 +74,17 @@ function trendPathD(coords: { x: number; y: number }[]) {
 
 type RevenueRange = '7d' | '14d' | '30d';
 
-export function RevenueTrendChart({ points }: { points: RevenueTrendPoint[] }) {
+export function RevenueTrendChart({
+  points,
+  branchName,
+}: {
+  points: RevenueTrendPoint[];
+  branchName?: string;
+}) {
   const fillId = useId().replace(/:/g, '');
+  const glowId = `${fillId}-glow`;
   const [range, setRange] = useState<RevenueRange>('7d');
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const visible = useMemo(() => {
     if (range === '7d') return points;
@@ -97,23 +105,23 @@ export function RevenueTrendChart({ points }: { points: RevenueTrendPoint[] }) {
   const yMax = niceCeil(Math.max(maxRev, 1));
   const todayIdx = visible.length - 1;
 
-  const vbW = 480;
-  const vbH = 168;
-  const pad = { l: 52, r: 20, t: 20, b: 16 };
-  const plotW = vbW - pad.l - pad.r;
+  const vbW = 500;
+  const vbH = 200;
+  const pad = { l: 0, r: 0, t: 10, b: 2 };
+  const plotW = vbW;
   const plotH = vbH - pad.t - pad.b;
   const n = visible.length;
 
   const coords = visible.map((p, i) => {
-    const x = n <= 1 ? pad.l + plotW / 2 : pad.l + (i / (n - 1)) * plotW;
+    const x = n <= 1 ? plotW / 2 : (i / (n - 1)) * plotW;
     const y = pad.t + plotH - (p.revenue / yMax) * plotH;
     return { x, y, ...p };
   });
 
   const compareCoords = visible.map((p, i) => {
     const scaled =
-      maxBook > 0 && maxRev > 0 ? (p.bookings / maxBook) * maxRev : 0;
-    const x = n <= 1 ? pad.l + plotW / 2 : pad.l + (i / (n - 1)) * plotW;
+      maxBook > 0 && maxRev > 0 ? (p.bookings / maxBook) * (maxRev * 0.88) : 0;
+    const x = n <= 1 ? plotW / 2 : (i / (n - 1)) * plotW;
     const y = pad.t + plotH - (scaled / yMax) * plotH;
     return { x, y };
   });
@@ -126,132 +134,191 @@ export function RevenueTrendChart({ points }: { points: RevenueTrendPoint[] }) {
       ? `${lineD} L ${coords[coords.length - 1].x} ${baseY} L ${coords[0].x} ${baseY} Z`
       : '';
 
-  const yTicks = [0, yMax / 2, yMax].map((v) => Math.round(v));
-  const peakIdx = coords.reduce((best, c, i) => (c.revenue > (coords[best]?.revenue ?? 0) ? i : best), 0);
-  const peak = coords[peakIdx];
+  const yTicks = [yMax, yMax * 0.75, yMax * 0.5, yMax * 0.25, 0].map((v) => Math.round(v));
+  const activePt = hoverIdx !== null ? coords[hoverIdx] : null;
+  const xStepIndices = useMemo(() => {
+    if (visible.length <= 8) return visible.map((_, i) => i);
+    const step = Math.ceil(visible.length / 7);
+    return visible.map((_, i) => i).filter((i) => i % step === 0 || i === visible.length - 1);
+  }, [visible]);
 
   return (
-    <Card className="p-5 dash-chart-card dash-revenue-hero">
-      <div className="dash-revenue-head">
+    <Card padding={false} className="p-6 dash-chart-card h-full flex flex-col justify-between">
+      <div className="card-h flex-wrap gap-3">
         <div>
-          <div className="dash-revenue-eyebrow">Revenue</div>
-          <div className="dash-revenue-total tabular-nums">
-            <AnimatedNumber value={totalRev} format={(n) => inr(Math.round(n))} />
-          </div>
-          <div className={`dash-revenue-delta ${changeUp ? 'is-up' : 'is-down'}`}>
-            {changeUp ? '+' : ''}
-            {changePct}% vs prior days
-          </div>
+          <div className="card-t">Revenue</div>
+          <div className="card-s">Net of GST{branchName ? ` · ${branchName}` : ''}</div>
         </div>
-        <div className="dash-range-tabs" role="tablist" aria-label="Revenue range">
-          {(
-            [
-              ['7d', '7D'],
-              ['14d', '14D'],
-              ['30d', '30D'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={range === key}
-              className={range === key ? 'on' : ''}
-              onClick={() => setRange(key)}
-              disabled={key !== '7d' && points.length < 7}
-              title={key !== '7d' ? 'More history coming soon' : undefined}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex items-center gap-4">
+          <div className="text-right">
+            <div className="font-display font-extrabold text-[20px] leading-tight text-ink tabular-nums">
+              <AnimatedNumber value={totalRev} format={(n) => inr(Math.round(n))} />
+            </div>
+            <div className={`text-[11px] font-semibold ${changeUp ? 'text-emerald-600' : 'text-hot'}`}>
+              {changeUp ? '+' : ''}
+              {changePct}% vs prior days
+            </div>
+          </div>
+          <div className="tabs" role="tablist" aria-label="Revenue range">
+            {(
+              [
+                ['7d', '7D'],
+                ['14d', '14D'],
+                ['30d', '30D'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={range === key}
+                className={range === key ? 'on' : ''}
+                onClick={() => setRange(key)}
+                disabled={key !== '7d' && points.length < 7}
+                title={key !== '7d' ? 'More history coming soon' : undefined}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-      <div className="dash-trend-wrap dash-trend-wrap--hero">
-        <div className="dash-trend-plot">
-          <svg
-            className="dash-trend-svg"
-            viewBox={`0 0 ${vbW} ${vbH}`}
-            preserveAspectRatio="xMidYMid meet"
-            role="img"
-            aria-label="Seven day revenue trend"
+
+      <div className="flex gap-3 mt-1">
+        <div className="flex flex-col justify-between text-right text-[11px] text-muted tabular-nums pb-7 pt-1 shrink-0 min-w-[38px]">
+          {yTicks.map((tick) => (
+            <span key={tick}>{shortInr(tick)}</span>
+          ))}
+        </div>
+
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div
+            className="relative h-[220px] w-full"
+            onMouseLeave={() => setHoverIdx(null)}
           >
-            <defs>
-              <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--chart-area-0)" />
-                <stop offset="85%" stopColor="var(--chart-area-85)" />
-                <stop offset="100%" stopColor="var(--chart-area-100)" />
-              </linearGradient>
-            </defs>
-            {yTicks.map((tick) => {
-              const y = pad.t + plotH - (tick / yMax) * plotH;
+            <svg
+              className="w-full h-full overflow-visible block"
+              viewBox={`0 0 ${vbW} ${vbH}`}
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="Revenue trend chart"
+            >
+              <defs>
+                <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="rgba(53, 152, 203, 0.32)" />
+                  <stop offset="100%" stopColor="rgba(53, 152, 203, 0)" />
+                </linearGradient>
+                <filter id={glowId} x="-10%" y="-20%" width="120%" height="150%">
+                  <feDropShadow dx="0" dy="6" stdDeviation="5" floodColor="#3598CB" floodOpacity="0.45" />
+                </filter>
+              </defs>
+
+              {yTicks.map((tick) => {
+                const y = pad.t + plotH - (tick / yMax) * plotH;
+                return (
+                  <line
+                    key={tick}
+                    x1={0}
+                    y1={y}
+                    x2={vbW}
+                    y2={y}
+                    stroke="var(--line)"
+                    strokeWidth="1"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                );
+              })}
+
+              {areaD ? <path d={areaD} fill={`url(#${fillId})`} /> : null}
+              {compareD && maxBook > 0 ? (
+                <path
+                  d={compareD}
+                  fill="none"
+                  stroke="rgba(209, 48, 149, 0.45)"
+                  strokeWidth="2"
+                  strokeDasharray="5 5"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null}
+              {lineD ? (
+                <path
+                  d={lineD}
+                  fill="none"
+                  stroke="#3598CB"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  filter={`url(#${glowId})`}
+                />
+              ) : null}
+            </svg>
+
+            <div className="absolute inset-0 flex">
+              {coords.map((c, i) => (
+                <div
+                  key={c.date}
+                  className="flex-1 h-full cursor-crosshair"
+                  onMouseEnter={() => setHoverIdx(i)}
+                />
+              ))}
+            </div>
+
+            {activePt ? (
+              <>
+                <div
+                  className="absolute top-[10px] bottom-[2px] w-px pointer-events-none"
+                  style={{
+                    left: `${(activePt.x / vbW) * 100}%`,
+                    borderLeft: '1px dashed rgba(53, 152, 203, 0.45)',
+                  }}
+                />
+                <div
+                  className="absolute w-3 h-3 rounded-full bg-white pointer-events-none -translate-x-1/2 -translate-y-1/2"
+                  style={{
+                    left: `${(activePt.x / vbW) * 100}%`,
+                    top: `${(activePt.y / vbH) * 100}%`,
+                    border: '3px solid #3598CB',
+                    boxShadow: '0 0 12px rgba(53, 152, 203, 0.7)',
+                  }}
+                />
+                <div
+                  className="absolute z-10 pointer-events-none px-3 py-2 rounded-[10px] text-white whitespace-nowrap -translate-y-full -mt-2.5"
+                  style={{
+                    left: `${Math.max(8, Math.min((activePt.x / vbW) * 100, 82))}%`,
+                    top: `${Math.max(22, (activePt.y / vbH) * 100)}%`,
+                    transform: 'translate(-50%, -100%)',
+                    background: 'rgba(22, 14, 22, 0.94)',
+                    border: '1px solid rgba(53, 152, 203, 0.45)',
+                    boxShadow: '0 12px 30px -10px rgba(0, 0, 0, 0.45)',
+                  }}
+                >
+                  <div className="text-[11px] font-semibold leading-tight">{activePt.label}</div>
+                  <div className="text-[11.5px] font-bold text-[#8fd3f7] mt-0.5 tabular-nums">
+                    {inr(activePt.revenue)} · {activePt.bookings} bk
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </div>
+
+          <div className="flex justify-between items-center pt-2 text-[11px] text-muted tabular-nums">
+            {xStepIndices.map((idx) => {
+              const p = visible[idx];
+              const isToday = idx === todayIdx;
+              const isHovered = idx === hoverIdx;
               return (
-                <g key={tick} className="dash-trend-grid">
-                  <line x1={pad.l} y1={y} x2={vbW - pad.r} y2={y} />
-                  <text x={pad.l - 8} y={y + 4} textAnchor="end" className="dash-trend-y-label">
-                    {shortInr(tick)}
-                  </text>
-                </g>
+                <span
+                  key={p.date}
+                  className={isToday || isHovered ? 'font-semibold text-sky2' : undefined}
+                >
+                  {p.label}
+                </span>
               );
             })}
-            <line x1={pad.l} y1={baseY} x2={vbW - pad.r} y2={baseY} className="dash-trend-baseline" />
-            {areaD ? <path d={areaD} fill={`url(#${fillId})`} /> : null}
-            {compareD && maxBook > 0 ? (
-              <path
-                d={compareD}
-                fill="none"
-                className="dash-trend-compare"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ) : null}
-            {lineD ? (
-              <path
-                d={lineD}
-                fill="none"
-                className="dash-trend-line"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ) : null}
-            {peak && peak.revenue > 0 ? (
-              <g className="dash-trend-peak-tip">
-                <rect
-                  x={Math.min(peak.x - 42, vbW - pad.r - 88)}
-                  y={peak.y - 30}
-                  width={84}
-                  height={22}
-                  rx={6}
-                />
-                <text x={peak.x} y={peak.y - 16} textAnchor="middle">
-                  Peak day
-                </text>
-              </g>
-            ) : null}
-            {coords.map((c, i) => (
-              <g key={c.date}>
-                {i === todayIdx ? (
-                  <circle cx={c.x} cy={c.y} r={8} className="dash-trend-dot-halo" />
-                ) : null}
-                <circle
-                  cx={c.x}
-                  cy={c.y}
-                  r={i === todayIdx ? 5 : 4}
-                  className={i === todayIdx ? 'dash-trend-dot dash-trend-dot--today' : 'dash-trend-dot'}
-                />
-              </g>
-            ))}
-          </svg>
+          </div>
         </div>
-        <ul className="dash-trend-labels dash-trend-labels--compact">
-          {visible.map((p, i) => (
-            <li key={p.date} className={i === todayIdx ? 'is-today' : ''}>
-              <span className="dash-trend-day">{p.label}</span>
-              <span className={`dash-trend-amt tabular-nums ${p.revenue > 0 ? 'has-value' : ''}`}>
-                {inr(p.revenue)}
-              </span>
-            </li>
-          ))}
-        </ul>
       </div>
     </Card>
   );

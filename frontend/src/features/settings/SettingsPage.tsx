@@ -294,7 +294,7 @@ function AccessToggle({
       onClick={onToggle}
       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-sky2 disabled:opacity-60 ${
         checked
-          ? 'border-[#d13095] bg-gradient-to-r from-[#7c2ae8] to-[#d13095]'
+          ? 'border-[#3598CB] bg-gradient-to-r from-[#3598CB] to-[#D13095]'
           : 'border-line bg-black/15 dark:bg-white/15'
       }`}
     >

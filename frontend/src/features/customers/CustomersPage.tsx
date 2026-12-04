@@ -317,7 +317,7 @@ export function CustomersPage() {
                 </span>
                 <button
                   type="button"
-                  className="btn-primary !h-9 text-[12.5px] gap-1.5"
+                  className="btn-ai !h-9 text-[12.5px] gap-1.5"
                   onClick={() => setShowWaModal(true)}
                 >
                   <MessageCircle size={15} />

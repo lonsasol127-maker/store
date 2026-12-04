@@ -15,13 +15,13 @@ import type { GuestCategoryRow } from '@/features/smart-link/guestCategoryTypes'
 import { useEffect, useMemo, useState } from 'react';
 
 const CAT_COLORS: Record<string, string> = {
-  Hair: '#9333EA',
-  Skin: '#A855F7',
-  Makeup: '#E0409B',
-  Nails: '#F59E7A',
-  Grooming: '#C084FC',
-  Retail: '#F59E7A',
-  General: '#A855F7',
+  Hair: '#3598CB',
+  Skin: '#7B5CFF',
+  Makeup: '#D13095',
+  Nails: '#FF8A4C',
+  Grooming: '#5FB6E3',
+  Retail: '#FF8A4C',
+  General: '#3598CB',
 };
 
 type CatalogItem = {
@@ -283,7 +283,7 @@ export function PosPage() {
               const color =
                 item.kind === 'product'
                   ? (CAT_COLORS.Retail ?? '#F59E7A')
-                  : (CAT_COLORS[item.category] ?? '#9333EA');
+                  : (CAT_COLORS[item.category] ?? '#3598CB');
               const inCart = cart.find((l) => l.id === item.id);
               return (
                 <button
@@ -399,7 +399,7 @@ export function PosPage() {
               ))
             ) : (
               <div className="flex flex-col items-center justify-center text-center py-8">
-                <div className="kpi-ic" style={{ '--c': '#A855F7' } as React.CSSProperties}>
+                <div className="kpi-ic" style={{ '--c': '#3598CB' } as React.CSSProperties}>
                   <ShoppingCart size={20} />
                 </div>
                 <div className="text-[13px] font-semibold text-ink mt-3">Cart is empty</div>

@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { clearDevSession } from './devSession';
 import { registerApiAccessToken } from '@/lib/api';
-import { clearBootstrapCache } from '@/lib/apiCache';
+import { clearBootstrapCache, invalidateApiCache } from '@/lib/apiCache';
 import { clearStoredTenant } from '@/lib/tenantStorage';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
@@ -49,6 +49,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (!next) {
+        clearDevSession();
+        clearBootstrapCache();
+        invalidateApiCache();
+      }
       setSession(next);
       setLoading(false);
     });

@@ -1,10 +1,10 @@
-/** LonSa Plum-Purple-Rose Palette (#9333EA · #A855F7 · #E0409B · #F59E7A · #C084FC). */
+/** LonSa Sky-Violet-Magenta Palette (#3598CB · #7B5CFF · #D13095 · #FF8A4C · #5FB6E3). */
 export const CALENDAR_STYLIST_COLORS = [
-  '#9333EA',
-  '#A855F7',
-  '#E0409B',
-  '#F59E7A',
-  '#C084FC',
+  '#3598CB',
+  '#7B5CFF',
+  '#D13095',
+  '#FF8A4C',
+  '#5FB6E3',
 ] as const;
 
 export function calendarStylistColor(stylistIndex: number): string {

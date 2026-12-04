@@ -5,7 +5,6 @@ import { LonSaBackground } from '@/layout/LonSaBackground';
 import { LonSaTopbar } from '@/layout/LonSaTopbar';
 import { LiveBookingToaster } from '@/layout/LiveBookingToaster';
 import { displayName } from '@/lib/greeting';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   CalendarDays,
   Clock,
@@ -50,6 +49,7 @@ type NavItem = {
   ownerManagerOnly?: boolean;
   unreadBadge?: boolean;
   badge?: number;
+  textBadge?: string;
 };
 
 const grow: NavItem[] = [
@@ -60,7 +60,7 @@ const grow: NavItem[] = [
   { to: '/smart-link/services', label: 'Guest services', icon: Scissors, ownerManagerOnly: true },
   { to: '/inbox', label: 'WhatsApp Inbox', icon: MessageCircle, unreadBadge: true },
   { label: 'Marketing', to: '/marketing', icon: Megaphone },
-  { to: '/ai', label: 'AI Studio', icon: Sparkles },
+  { to: '/ai', label: 'AI Studio', icon: Sparkles, textBadge: 'AI' },
 ];
 
 const operateNavItems: NavItem[] = [
@@ -89,7 +89,6 @@ function AppShellInner() {
   const navigate = useNavigate();
   const location = useLocation();
   const tenant = useTenant();
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [mobileOpen, setMobileOpen] = useState(false);
 
   if (tenant.disconnected) {
@@ -131,11 +130,11 @@ function AppShellInner() {
     navigate('/');
   }
 
-  const rail = isDesktop && !mobileOpen;
+  const rail = false;
+  const canAccessAi = !role || canAccessPath(role, '/ai', tenant.staffAccess, ROUTE_PERMISSIONS);
 
   const sidebarClasses = [
     'sidebar',
-    rail ? 'sidebar--rail' : '',
     mobileOpen ? 'sidebar--mobile-open' : '',
   ]
     .filter(Boolean)
@@ -160,6 +159,7 @@ function AppShellInner() {
               <LonSaLogo size="md" className="sidebar-brand-mark shrink-0" />
               <div className="sidebar-brand-text">
                 <div className="sidebar-brand-title">LonSa</div>
+                <div className="sidebar-brand-sub">AI Salon OS · India</div>
               </div>
             </div>
           </div>
@@ -171,8 +171,44 @@ function AppShellInner() {
             ) : null}
           </nav>
 
-          <div className={`sidebar-user ${rail ? 'sidebar-user--rail' : ''}`}>
-            <Avatar name={userName} color="#E0409B" size={rail ? 32 : 36} />
+          {canAccessAi ? (
+            <NavLink to="/ai" className="sidebar-voice-card">
+              <div className="sidebar-voice-row">
+                <div className="ai-orb sm listening" />
+                <div className="sidebar-voice-meta">
+                  <div className="sidebar-voice-title">LonSa Voice</div>
+                  <div className="sidebar-voice-sub">AI Receptionist · Active</div>
+                </div>
+                <div className="wave" aria-hidden>
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </div>
+            </NavLink>
+          ) : (
+            <div className="sidebar-voice-card">
+              <div className="sidebar-voice-row">
+                <div className="ai-orb sm listening" />
+                <div className="sidebar-voice-meta">
+                  <div className="sidebar-voice-title">LonSa Voice</div>
+                  <div className="sidebar-voice-sub">AI Receptionist · Active</div>
+                </div>
+                <div className="wave" aria-hidden>
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="sidebar-user">
+            <Avatar name={userName} color="#D13095" size={34} />
             <div className="sidebar-user-text flex-1 min-w-0">
               <div className="sidebar-user-name truncate">{userName}</div>
               <div className="sidebar-user-meta truncate">
@@ -250,6 +286,8 @@ function NavGroup({
             <span className="nav-item-badge" aria-label={`${item.badge} unread`}>
               {item.badge > 99 ? '99+' : item.badge}
             </span>
+          ) : item.textBadge ? (
+            <span className="nav-item-badge">{item.textBadge}</span>
           ) : null}
         </NavLink>
       ))}

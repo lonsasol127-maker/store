@@ -124,6 +124,7 @@ export function CustomerSalonApp() {
     if (!options?.orgName) return;
     applyGuestWebAppMeta(salonName, {
       logoUrl: options.branding?.logoUrl,
+      orgSlug,
     });
     if (isStandalone || !isMobileGuestDevice()) return;
     const key = installPromptStorageKey(orgSlug);
