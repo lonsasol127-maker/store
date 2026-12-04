@@ -18,5 +18,8 @@ export function createTtlCache(ttlMs = 60_000) {
     delete(key) {
       map.delete(key);
     },
+    clear() {
+      map.clear();
+    },
   };
 }

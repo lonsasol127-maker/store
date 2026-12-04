@@ -1,3 +1,4 @@
+import { normalizeStaffAccess } from '@lon-crm/shared';
 import { getSupabaseAdmin } from '../lib/supabase.js';
 
 function sb() {
@@ -124,6 +125,40 @@ export async function mergeOrgWhatsappSettings(orgId, patch) {
   const { error } = await sb().from('organization').update({ settings }).eq('id', orgId);
   if (error) throw error;
   return wa;
+}
+
+/** Reads Staff page/alert visibility toggles stored on organization.settings.staffAccess. */
+export async function getStaffAccessSettings(orgId) {
+  const row = await getOrganizationRow(orgId);
+  if (!row) {
+    const err = new Error('Organization not found');
+    err.status = 404;
+    throw err;
+  }
+  const settings = row.settings && typeof row.settings === 'object' ? row.settings : {};
+  return normalizeStaffAccess(settings.staffAccess);
+}
+
+/** Merges & saves Staff page/alert visibility toggles on organization.settings.staffAccess. */
+export async function saveStaffAccessSettings(orgId, patch) {
+  const row = await getOrganizationRow(orgId);
+  if (!row) {
+    const err = new Error('Organization not found');
+    err.status = 404;
+    throw err;
+  }
+  const settings = row.settings && typeof row.settings === 'object' ? { ...row.settings } : {};
+  const merged = normalizeStaffAccess({
+    ...(settings.staffAccess && typeof settings.staffAccess === 'object' ? settings.staffAccess : {}),
+    ...(patch && typeof patch === 'object' ? patch : {}),
+  });
+  settings.staffAccess = merged;
+  const { error } = await sb()
+    .from('organization')
+    .update({ settings, updated_at: new Date().toISOString() })
+    .eq('id', orgId);
+  if (error) throw error;
+  return merged;
 }
 
 /** Disconnect salon WhatsApp integration (clears encrypted token and WABA/phone bindings, keeps template prefs). */
@@ -272,6 +307,41 @@ export async function listAppointmentsForOrg(orgId, { from, to } = {}) {
   const { data, error } = await query;
   if (error) throw error;
   return data ?? [];
+}
+
+/** Recent non-cancelled bookings ordered newest-first for live notifications. */
+export async function listRecentAppointmentsForOrg(
+  orgId,
+  { branchId = null, sinceIso = null, limit = 15 } = {},
+) {
+  let query = sb()
+    .from('appointment')
+    .select(
+      'id, branch_id, staff_member_id, customer_name, service_name, starts_at, duration_hours, status, price, created_at',
+    )
+    .eq('org_id', orgId)
+    .neq('status', 'CANCELLED')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (branchId) query = query.eq('branch_id', branchId);
+  if (sinceIso) query = query.gte('created_at', sinceIso);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function findOrgMemberByProfileId(orgId, profileId) {
+  if (!profileId) return null;
+  const { data, error } = await sb()
+    .from('org_member')
+    .select('id, role')
+    .eq('org_id', orgId)
+    .eq('profile_id', profileId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ?? null;
 }
 
 export async function listStaffForOrg(orgId) {
@@ -692,7 +762,7 @@ export async function listAppointmentsForReminders(orgId, { dayOffset = 1 } = {}
 export async function listAppointmentStartsForRange(orgId, branchId, from, to) {
   const { data, error } = await sb()
     .from('appointment')
-    .select('starts_at')
+    .select('starts_at, status')
     .eq('org_id', orgId)
     .eq('branch_id', branchId)
     .gte('starts_at', from)

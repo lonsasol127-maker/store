@@ -3,6 +3,7 @@ import { Avatar } from '@/components/Avatar';
 import { LonSaLogo } from '@/components/LonSaLogo';
 import { LonSaBackground } from '@/layout/LonSaBackground';
 import { LonSaTopbar } from '@/layout/LonSaTopbar';
+import { LiveBookingToaster } from '@/layout/LiveBookingToaster';
 import { displayName } from '@/lib/greeting';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
@@ -18,17 +19,19 @@ import {
   Package,
   ReceiptIndianRupee,
   Scissors,
+  Settings,
   Sparkles,
   UserCog,
   UsersRound,
 } from 'lucide-react';
 import { TenantProvider, useTenant } from '@/context/TenantContext';
-import { hasPermission } from '@lon-crm/shared';
+import { canAccessPath, type StaffAccessConfig } from '@lon-crm/shared';
 import { ROUTE_PERMISSIONS } from '@/lib/routeAccess';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { buildDisconnectedRoute } from '@/features/auth/redirectAfterAuth';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useWhatsAppInboxUnread } from '@/features/whatsapp-inbox/useWhatsAppInboxUnread';
 
 const operate = [
@@ -56,16 +59,20 @@ const grow: NavItem[] = [
   { to: '/smart-link/timings', label: 'Opening hours', icon: Clock, ownerManagerOnly: true },
   { to: '/smart-link/services', label: 'Guest services', icon: Scissors, ownerManagerOnly: true },
   { to: '/inbox', label: 'WhatsApp Inbox', icon: MessageCircle, unreadBadge: true },
-  { to: '/marketing', label: 'Marketing', icon: Megaphone },
+  { label: 'Marketing', to: '/marketing', icon: Megaphone },
   { to: '/ai', label: 'AI Studio', icon: Sparkles },
 ];
 
-function filterNav(items: NavItem[], role: string | null) {
+const operateNavItems: NavItem[] = [
+  ...operate,
+  { to: '/settings', label: 'Settings', icon: Settings, ownerManagerOnly: true },
+];
+
+function filterNav(items: NavItem[], role: string | null, staffAccess: StaffAccessConfig | null) {
   if (!role) return items;
   return items.filter((item) => {
     if (item.ownerManagerOnly && role !== 'owner' && role !== 'manager') return false;
-    const perm = ROUTE_PERMISSIONS[item.to];
-    return !perm || hasPermission(role, perm);
+    return canAccessPath(role, item.to, staffAccess, ROUTE_PERMISSIONS);
   });
 }
 
@@ -85,10 +92,19 @@ function AppShellInner() {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  if (tenant.disconnected) {
+    return (
+      <Navigate
+        to={buildDisconnectedRoute(tenant.disconnected.orgName, tenant.disconnected.reason)}
+        replace
+      />
+    );
+  }
+
   const role = tenant.role;
   const inboxUnread = useWhatsAppInboxUnread();
-  const operateNav = filterNav(operate, role);
-  const growNav = filterNav(grow, role).map((item) =>
+  const operateNav = filterNav(operateNavItems, role, tenant.staffAccess);
+  const growNav = filterNav(grow, role, tenant.staffAccess).map((item) =>
     item.unreadBadge ? { ...item, badge: inboxUnread } : item,
   );
 
@@ -160,7 +176,7 @@ function AppShellInner() {
             <div className="sidebar-user-text flex-1 min-w-0">
               <div className="sidebar-user-name truncate">{userName}</div>
               <div className="sidebar-user-meta truncate">
-                {role ?? 'Member'}
+                {role === 'team' ? 'Staff' : (role ?? 'Member')}
                 {branchCount > 0 ? ` · ${branchCount} branch${branchCount === 1 ? '' : 'es'}` : ''}
               </div>
             </div>
@@ -190,6 +206,7 @@ function AppShellInner() {
           </main>
         </div>
       </div>
+      <LiveBookingToaster />
     </ShellFrame>
   );
 }

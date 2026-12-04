@@ -6,6 +6,10 @@ import { repairApprovedOwnerIfNeeded } from './approvedAccessRepairService.js';
 
 const bootstrapCache = createTtlCache(45_000);
 
+export function clearBootstrapCache() {
+  bootstrapCache.clear();
+}
+
 /** Login/bootstrap: pick the user's org from org_member (no X-Org-Id required). */
 export async function bootstrapForAuthUser(authUser) {
   if (!authUser?.id) return null;
@@ -30,6 +34,20 @@ export async function bootstrapForAuthUser(authUser) {
     if (!membership) return null;
   }
 
+  if (membership.org?.disconnected) {
+    const reason = membership.org.disconnectedReason;
+    const err = new Error(
+      reason
+        ? `Workspace "${membership.org.name}" has been disconnected: ${reason}`
+        : `Workspace "${membership.org.name}" has been disconnected by platform administration.`,
+    );
+    err.status = 403;
+    err.code = 'ORG_DISCONNECTED';
+    err.orgName = membership.org.name;
+    err.reason = reason ?? null;
+    throw err;
+  }
+
   const branchIds =
     membership.branches.length > 0
       ? membership.branches.map((b) => b.branchId)
@@ -44,6 +62,7 @@ export async function bootstrapForAuthUser(authUser) {
     orgName: membership.org.name,
     vertical: membership.org.vertical,
     role,
+    staffAccess: membership.org.staffAccess,
     branches: membership.org.branches,
     branchId,
     branchIds,

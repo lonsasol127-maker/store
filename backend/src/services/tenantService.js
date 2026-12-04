@@ -1,3 +1,4 @@
+import { normalizeStaffAccess } from '@lon-crm/shared';
 import { resolveBranchId } from '../lib/resolveBranch.js';
 import { findFirstOrganization, findOrganizationByIdOrSlug } from '../models/tenantModel.js';
 
@@ -21,6 +22,7 @@ export async function getBootstrapContext(ctx, orgHeader) {
     orgName: org.name,
     vertical: org.vertical,
     role: ctx?.role ?? 'manager',
+    staffAccess: org.staffAccess ?? normalizeStaffAccess(),
     branches: org.branches,
     branchId,
     branchIds,

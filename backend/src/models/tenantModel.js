@@ -1,3 +1,4 @@
+import { normalizeStaffAccess } from '@lon-crm/shared';
 import { getSupabaseAdmin, isSupabaseConfigured } from '../lib/supabase.js';
 import { createTtlCache } from '../lib/ttlCache.js';
 
@@ -58,12 +59,14 @@ async function fetchOrganizationRow(sb, idOrSlug) {
   );
 }
 
-export async function findOrganizationByIdOrSlug(idOrSlug) {
+export async function findOrganizationByIdOrSlug(idOrSlug, { includeDisconnected = false } = {}) {
   if (!isSupabaseConfigured() || !idOrSlug) return null;
 
   const cacheKey = String(idOrSlug).trim();
   const cached = orgByKeyCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    return !includeDisconnected && cached.disconnected ? null : cached;
+  }
 
   const sb = admin();
   const org = await fetchOrganizationRow(sb, cacheKey);
@@ -76,11 +79,16 @@ export async function findOrganizationByIdOrSlug(idOrSlug) {
     .eq('org_id', org.id)
     .eq('is_active', true);
 
+  const settings = org.settings && typeof org.settings === 'object' ? org.settings : {};
   const record = {
     id: org.id,
     name: org.name,
     slug: org.slug,
     vertical: org.vertical,
+    disconnected: Boolean(settings.disconnected),
+    disconnectedAt: settings.disconnectedAt ?? null,
+    disconnectedReason: settings.disconnectedReason ?? null,
+    staffAccess: normalizeStaffAccess(settings.staffAccess),
     branches: (branches ?? []).map((b) => ({
       id: b.id,
       name: b.name,
@@ -92,22 +100,24 @@ export async function findOrganizationByIdOrSlug(idOrSlug) {
   orgByKeyCache.set(record.id, record);
   orgByKeyCache.set(record.slug, record);
   orgByKeyCache.set(compactSlug(record.slug), record);
-  return record;
+  return !includeDisconnected && record.disconnected ? null : record;
 }
 
-export async function findFirstOrganization() {
+export async function findFirstOrganization({ includeDisconnected = false } = {}) {
   if (!isSupabaseConfigured()) return null;
 
   const sb = admin();
-  const { data: org } = await sb
+  const { data: rows } = await sb
     .from('organization')
-    .select('*')
+    .select('id, settings')
     .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+    .limit(20);
 
-  if (!org) return null;
-  return findOrganizationByIdOrSlug(org.id);
+  if (!rows?.length) return null;
+  const pick =
+    rows.find((row) => !row.settings?.disconnected) ?? (includeDisconnected ? rows[0] : null);
+  if (!pick) return null;
+  return findOrganizationByIdOrSlug(pick.id, { includeDisconnected });
 }
 
 export async function upsertProfile(user) {
@@ -150,7 +160,7 @@ export async function findPrimaryMembershipForProfile(profileId) {
   if (error || !member) return null;
 
   const [org, memberBranchesResult] = await Promise.all([
-    findOrganizationByIdOrSlug(member.org_id),
+    findOrganizationByIdOrSlug(member.org_id, { includeDisconnected: true }),
     sb.from('org_member_branch').select('branch_id').eq('member_id', member.id),
   ]);
   if (!org) return null;
@@ -168,7 +178,7 @@ export async function findPrimaryMembershipForProfile(profileId) {
 export async function findMembershipForOrg(profileId, orgIdOrSlug) {
   if (!isSupabaseConfigured()) return null;
 
-  const org = await findOrganizationByIdOrSlug(orgIdOrSlug);
+  const org = await findOrganizationByIdOrSlug(orgIdOrSlug, { includeDisconnected: true });
   if (!org) return null;
 
   const sb = admin();
@@ -194,6 +204,9 @@ export async function findMembershipForOrg(profileId, orgIdOrSlug) {
       slug: org.slug,
       name: org.name,
       vertical: org.vertical,
+      disconnected: org.disconnected,
+      disconnectedReason: org.disconnectedReason,
+      staffAccess: org.staffAccess,
       branches: org.branches,
     },
     branches: (memberBranches ?? []).map((row) => ({ branchId: row.branch_id })),

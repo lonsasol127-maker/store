@@ -18,7 +18,9 @@ export function LonSaTopbar({ onMenuClick }: Props) {
   const tenant = useTenant();
   const navigate = useNavigate();
   const location = useLocation();
-  const canBook = Boolean(tenant.role && hasPermission(tenant.role, 'calendar:write'));
+  const canBook = Boolean(
+    tenant.role && hasPermission(tenant.role, 'calendar:write', tenant.staffAccess),
+  );
   const [mobileSearch, setMobileSearch] = useState(false);
 
   function openNewAppointment() {

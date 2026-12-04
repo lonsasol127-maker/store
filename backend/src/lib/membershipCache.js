@@ -9,3 +9,7 @@ export function getCachedMembership(userId, orgHeader) {
 export function setCachedMembership(userId, orgHeader, membership) {
   cache.set(`${userId}:${orgHeader ?? '*'}`, membership);
 }
+
+export function clearMembershipCache() {
+  cache.clear();
+}

@@ -1,13 +1,12 @@
-import { hasPermission, homeRouteForRole } from '@lon-crm/shared';
+import { canAccessPath, homeRouteForRole } from '@lon-crm/shared';
 import { Navigate } from 'react-router-dom';
 import { useTenant } from '@/context/TenantContext';
 import { ROUTE_PERMISSIONS } from '@/lib/routeAccess';
 import { useLocation } from 'react-router-dom';
 
 export function RequirePermission({ children }: { children: React.ReactNode }) {
-  const { role, ready } = useTenant();
+  const { role, staffAccess, ready } = useTenant();
   const location = useLocation();
-  const needed = ROUTE_PERMISSIONS[location.pathname];
 
   if (!ready) {
     return (
@@ -15,8 +14,8 @@ export function RequirePermission({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (needed && role && !hasPermission(role, needed)) {
-    return <Navigate to={homeRouteForRole(role)} replace />;
+  if (role && !canAccessPath(role, location.pathname, staffAccess, ROUTE_PERMISSIONS)) {
+    return <Navigate to={homeRouteForRole(role, staffAccess)} replace />;
   }
 
   return children;

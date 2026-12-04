@@ -38,6 +38,9 @@ const WhatsAppInboxPage = lazy(() =>
 const AiStudioPage = lazy(() =>
   import('@/features/ai-studio/AiStudioPage').then((m) => ({ default: m.AiStudioPage })),
 );
+const SettingsPage = lazy(() =>
+  import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 const PlatformAccessRequestsPage = lazy(() =>
   import('@/features/platform/PlatformAccessRequestsPage').then((m) => ({
     default: m.PlatformAccessRequestsPage,
@@ -218,6 +221,14 @@ export default function App() {
               element={
                 <RequirePermission>
                   <AiStudioPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <RequirePermission>
+                  <SettingsPage />
                 </RequirePermission>
               }
             />

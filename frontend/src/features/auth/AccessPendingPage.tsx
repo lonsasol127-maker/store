@@ -13,15 +13,19 @@ export function AccessPendingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const email = session?.user.email;
-  const apiUnreachable = searchParams.get('reason') === 'api';
+  const reason = searchParams.get('reason');
+  const apiUnreachable = reason === 'api';
+  const orgDisconnected = reason === 'disconnected';
+  const disconnectedOrg = searchParams.get('org');
+  const disconnectNote = searchParams.get('note');
   const apiFromQuery = searchParams.get('api');
   const apiBase = apiFromQuery || getApiBaseUrl();
-  const [checking, setChecking] = useState(!apiUnreachable);
+  const [checking, setChecking] = useState(!apiUnreachable && !orgDisconnected);
   const [syncing, setSyncing] = useState(false);
   const [isSuperadmin, setIsSuperadmin] = useState(false);
 
   useEffect(() => {
-    if (apiUnreachable) return;
+    if (apiUnreachable || orgDisconnected) return;
 
     let cancelled = false;
     void (async () => {
@@ -62,10 +66,60 @@ export function AccessPendingPage() {
     return () => {
       cancelled = true;
     };
-  }, [navigate, apiUnreachable]);
+  }, [navigate, apiUnreachable, orgDisconnected]);
 
   if (checking) {
     return <Spinner label="Checking access…" />;
+  }
+
+  if (orgDisconnected) {
+    return (
+      <div className="public-gradient-shell min-h-screen relative">
+        <LonSaBackground />
+        <div className="public-page-header">
+          <Link to="/" className="flex items-center gap-3 text-ink no-underline">
+            <LonSaLogo size="md" />
+            <span className="font-display font-bold text-lg">LonSa</span>
+          </Link>
+          <ThemeToggle />
+        </div>
+        <div className="relative z-10 grid place-items-center px-6 py-12 min-h-[calc(100vh-80px)]">
+          <div className="glass-auth-card max-w-md text-center">
+            <h1 className="font-display text-xl font-bold text-ink">Organization disconnected</h1>
+            <p className="mt-3 text-sm text-muted leading-relaxed">
+              Access for <strong className="text-ink">{disconnectedOrg || 'this salon'}</strong> has been paused by LonSa Superadmin.
+            </p>
+            {disconnectNote ? (
+              <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                Note: {disconnectNote}
+              </p>
+            ) : null}
+            <p className="mt-3 text-xs text-muted">
+              Ask the platform administrator to reconnect this organization from the Superadmin console.
+            </p>
+            <div className="mt-6 flex flex-col gap-2">
+              <button
+                type="button"
+                className="btn-primary !h-11"
+                disabled={syncing}
+                onClick={() => {
+                  setSyncing(true);
+                  void redirectAfterAuth(navigate).finally(() => setSyncing(false));
+                }}
+              >
+                {syncing ? 'Checking status…' : 'Check again'}
+              </button>
+              <button type="button" onClick={() => void signOut()} className="btn-ghost !h-11">
+                Sign out
+              </button>
+              <Link to="/" className="text-sm text-sky2 font-medium py-2">
+                Back to home
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (apiUnreachable) {

@@ -1,6 +1,8 @@
 import { useFetch } from '@/hooks/useFetch';
 import { fmtTime } from '@/lib/format';
 import { useTenant } from '@/context/TenantContext';
+import { NEW_BOOKING_EVENT } from '@/layout/LiveBookingToaster';
+import { hasPermission, homeRouteForRole } from '@lon-crm/shared';
 import { Bell, Calendar, Package, UserRoundPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -32,7 +34,7 @@ function iconFor(type: string) {
 }
 
 export function TopbarNotifications() {
-  const { ready, branchId } = useTenant();
+  const { ready, branchId, role, staffAccess } = useTenant();
   const [open, setOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -41,9 +43,21 @@ export function TopbarNotifications() {
   const path = branchId ? `notifications?branchId=${encodeURIComponent(branchId)}` : '';
   const { data, loading } = useFetch<NotifData>(ready ? path : '', [ready, branchId, reloadKey]);
 
-  const count = data?.count ?? 0;
+  const rawItems = data?.items ?? [];
+  const items = rawItems.filter((n) => {
+    if (role !== 'team') return true;
+    if (staffAccess?.appointmentNotificationsOnly) return n.type === 'appointment';
+    if (n.type === 'low_stock' && staffAccess?.inventory === false) return false;
+    if (n.type === 'customers' && staffAccess?.customers === false) return false;
+    return true;
+  });
+  const count = items.length;
   const lastSeen = Number(localStorage.getItem(LAST_SEEN_KEY) || '0');
   const showDot = count > 0 && count > lastSeen;
+  const canDashboard = Boolean(role && hasPermission(role, 'dashboard:read', staffAccess));
+  const fallbackHome = homeRouteForRole(role ?? 'team', staffAccess);
+  const footerTo = canDashboard ? '/dashboard' : fallbackHome;
+  const footerLabel = canDashboard ? 'Dashboard' : fallbackHome === '/calendar' ? 'Calendar' : 'Home';
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -54,11 +68,15 @@ export function TopbarNotifications() {
   }, []);
 
   useEffect(() => {
-    function onBranch() {
+    function onRefresh() {
       setReloadKey((k) => k + 1);
     }
-    window.addEventListener('lon-branch-change', onBranch);
-    return () => window.removeEventListener('lon-branch-change', onBranch);
+    window.addEventListener('lon-branch-change', onRefresh);
+    window.addEventListener(NEW_BOOKING_EVENT, onRefresh);
+    return () => {
+      window.removeEventListener('lon-branch-change', onRefresh);
+      window.removeEventListener(NEW_BOOKING_EVENT, onRefresh);
+    };
   }, []);
 
   function toggle(e: React.MouseEvent) {
@@ -70,7 +88,7 @@ export function TopbarNotifications() {
   }
 
   function markSeen() {
-    if (data) localStorage.setItem(LAST_SEEN_KEY, String(data.count));
+    localStorage.setItem(LAST_SEEN_KEY, String(count));
   }
 
   function go(to: string) {
@@ -83,7 +101,7 @@ export function TopbarNotifications() {
     <div className="relative" ref={wrapRef}>
       <button
         type="button"
-        className="top-btn !px-3 relative hidden sm:flex"
+        className="top-btn !px-3 relative flex"
         aria-label={showDot ? `${count} notifications` : 'Notifications'}
         aria-expanded={open}
         onClick={toggle}
@@ -109,11 +127,11 @@ export function TopbarNotifications() {
 
           {loading ? (
             <p className="px-3 py-4 text-[13px] text-muted">Loading…</p>
-          ) : !data?.items.length ? (
+          ) : !items.length ? (
             <p className="px-3 py-6 text-[13px] text-muted text-center">You&apos;re all caught up for today.</p>
           ) : (
             <ul className="pb-2">
-              {data.items.map((n) => {
+              {items.map((n) => {
                 const Icon = iconFor(n.type);
                 return (
                   <li key={n.id}>
@@ -159,14 +177,14 @@ export function TopbarNotifications() {
               Mark as read
             </button>
             <Link
-              to="/dashboard"
+              to={footerTo}
               className="btn-ghost btn-sm flex-1 !text-[12px] no-underline text-center"
               onClick={() => {
                 markSeen();
                 setOpen(false);
               }}
             >
-              Dashboard
+              {footerLabel}
             </Link>
           </div>
         </div>

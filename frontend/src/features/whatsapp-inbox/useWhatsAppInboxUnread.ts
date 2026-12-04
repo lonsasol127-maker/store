@@ -1,14 +1,19 @@
 import { useTenant } from '@/context/TenantContext';
 import { apiFetch } from '@/lib/api';
+import { ROUTE_PERMISSIONS } from '@/lib/routeAccess';
+import { canAccessPath } from '@lon-crm/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { WA_INBOX_UNREAD_EVENT } from './waInboxEvents';
 
 export function useWhatsAppInboxUnread() {
-  const { ready } = useTenant();
+  const { ready, role, staffAccess } = useTenant();
   const [unread, setUnread] = useState(0);
+  const canReadInbox = Boolean(
+    role && canAccessPath(role, '/inbox', staffAccess, ROUTE_PERMISSIONS),
+  );
 
   const refresh = useCallback(async () => {
-    if (!ready) {
+    if (!ready || !canReadInbox) {
       setUnread(0);
       return;
     }
@@ -19,7 +24,7 @@ export function useWhatsAppInboxUnread() {
       return;
     }
     setUnread(0);
-  }, [ready]);
+  }, [ready, canReadInbox]);
 
   useEffect(() => {
     void refresh();

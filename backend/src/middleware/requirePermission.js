@@ -20,7 +20,7 @@ export function requirePermission(permission) {
       return;
     }
 
-    if (!hasPermission(ctx.role, permission)) {
+    if (!hasPermission(ctx.role, permission, ctx.staffAccess)) {
       res.status(403).json({
         error: {
           code: 'FORBIDDEN',

@@ -73,7 +73,8 @@ export async function apiFetch(input: string, init: RequestInit = {}) {
     !adminRoute &&
     !publicRoute &&
     !path.includes('/auth/') &&
-    !path.includes('/tenant/bootstrap');
+    !path.includes('/tenant/bootstrap') &&
+    !path.includes('/notifications');
 
   if (useCache) {
     return cachedGet(url, () => fetch(url, { ...init, headers, credentials: 'include', mode: 'cors' }));

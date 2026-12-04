@@ -49,5 +49,39 @@ export type Permission =
 
 export const ROLE_HOME_ROUTES: Record<OrgRole, string>;
 
-export function homeRouteForRole(role: string): string;
-export function hasPermission(role: string, permission: string): boolean;
+export type StaffAccessKey =
+  | 'dashboard'
+  | 'calendar'
+  | 'pos'
+  | 'customers'
+  | 'staff'
+  | 'inventory'
+  | 'inbox'
+  | 'marketing'
+  | 'ai';
+
+export type StaffAccessConfig = Record<StaffAccessKey, boolean> & {
+  appointmentNotificationsOnly?: boolean;
+};
+
+export const DEFAULT_STAFF_ACCESS: StaffAccessConfig;
+export const STAFF_ACCESS_MODULES: readonly {
+  key: StaffAccessKey;
+  label: string;
+  path?: string;
+  description: string;
+}[];
+
+export function normalizeStaffAccess(raw?: unknown): StaffAccessConfig;
+export function homeRouteForRole(role: string, staffAccess?: StaffAccessConfig | null): string;
+export function hasPermission(
+  role: string,
+  permission: string,
+  staffAccess?: StaffAccessConfig | null,
+): boolean;
+export function canAccessPath(
+  role: string,
+  pathname: string,
+  staffAccess?: StaffAccessConfig | null,
+  routePermissions?: Record<string, string> | null,
+): boolean;

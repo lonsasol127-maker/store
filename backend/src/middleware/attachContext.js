@@ -1,4 +1,4 @@
-import { PRISMA_ROLE_TO_API, PRISMA_TO_VERTICAL } from '@lon-crm/shared';
+import { normalizeStaffAccess, PRISMA_ROLE_TO_API, PRISMA_TO_VERTICAL } from '@lon-crm/shared';
 import { getCachedMembership, setCachedMembership } from '../lib/membershipCache.js';
 import {
   findFirstOrganization,
@@ -23,6 +23,7 @@ function orgContextFromRecord(org, devRole) {
     orgName: org.name,
     vertical: PRISMA_TO_VERTICAL[org.vertical] ?? 'salon',
     role: devRole ?? 'manager',
+    staffAccess: org.staffAccess ?? normalizeStaffAccess(),
     branchId,
     branchIds: org.branches.map((b) => b.id),
     permissions: [],
@@ -31,10 +32,10 @@ function orgContextFromRecord(org, devRole) {
 
 async function resolveDevContext(orgHeader, devRole) {
   const org = orgHeader
-    ? await findOrganizationByIdOrSlug(orgHeader)
-    : await findFirstOrganization();
+    ? await findOrganizationByIdOrSlug(orgHeader, { includeDisconnected: true })
+    : await findFirstOrganization({ includeDisconnected: true });
   if (!org) return null;
-  return orgContextFromRecord(org, devRole);
+  return { ...orgContextFromRecord(org, devRole), disconnected: org.disconnected };
 }
 
 function isPlatformAdminPath(req) {
@@ -67,6 +68,7 @@ function contextFromMembership(user, membership, branchHeader) {
     orgName: membership.org.name,
     vertical: PRISMA_TO_VERTICAL[membership.org.vertical] ?? 'salon',
     role,
+    staffAccess: membership.org.staffAccess ?? normalizeStaffAccess(),
     branchId,
     branchIds: scopedBranches,
     permissions: [],
@@ -128,6 +130,15 @@ export async function attachContext(req, res, next) {
     if (authSkipped() || !req.authUser) {
       const devRole = String(req.headers['x-dev-role'] ?? 'manager').toLowerCase();
       const dev = await resolveDevContext(orgHeader, devRole);
+      if (dev?.disconnected) {
+        res.status(403).json({
+          error: {
+            code: 'ORG_DISCONNECTED',
+            message: 'This salon workspace has been disconnected by platform administration.',
+          },
+        });
+        return;
+      }
       if (dev) {
         req.context = {
           ...dev,
@@ -157,6 +168,18 @@ export async function attachContext(req, res, next) {
         error: {
           code: 'NOT_A_MEMBER',
           message: 'No organization linked to this account. Ask your owner or request owner access.',
+        },
+      });
+      return;
+    }
+
+    if (membership.org?.disconnected) {
+      res.status(403).json({
+        error: {
+          code: 'ORG_DISCONNECTED',
+          message: membership.org.disconnectedReason
+            ? `Workspace disconnected: ${membership.org.disconnectedReason}`
+            : 'This salon workspace has been disconnected by platform administration.',
         },
       });
       return;

@@ -1,4 +1,7 @@
 import { SearchField } from '@/components/ui/SearchField';
+import { useTenant } from '@/context/TenantContext';
+import { ROUTE_PERMISSIONS } from '@/lib/routeAccess';
+import { canAccessPath, hasPermission } from '@lon-crm/shared';
 import {
   CalendarDays,
   Clock,
@@ -19,7 +22,13 @@ import {
 import { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-const JUMPS: { label: string; to: string; tags: string[]; icon: LucideIcon }[] = [
+const JUMPS: {
+  label: string;
+  to: string;
+  tags: string[];
+  icon: LucideIcon;
+  ownerManagerOnly?: boolean;
+}[] = [
   { label: 'Dashboard', to: '/dashboard', tags: ['dashboard', 'home', 'revenue'], icon: LayoutDashboard },
   { label: 'Calendar', to: '/calendar', tags: ['calendar', 'appointment', 'book'], icon: CalendarDays },
   { label: 'New appointment', to: '/calendar?book=1', tags: ['book', 'walk-in'], icon: Plus },
@@ -27,24 +36,33 @@ const JUMPS: { label: string; to: string; tags: string[]; icon: LucideIcon }[] =
   { label: 'Customers', to: '/customers', tags: ['customer', 'crm', 'phone'], icon: UsersRound },
   { label: 'Staff & Payroll', to: '/staff', tags: ['staff', 'stylist', 'payroll'], icon: UserCog },
   { label: 'Inventory', to: '/inventory', tags: ['inventory', 'stock', 'product', 'store'], icon: Package },
-  { label: 'Smart Link', to: '/smart-link', tags: ['smart link', 'customer', 'app', 'qr', 'whatsapp'], icon: Link2 },
+  {
+    label: 'Smart Link',
+    to: '/smart-link',
+    tags: ['smart link', 'customer', 'app', 'qr', 'whatsapp'],
+    icon: Link2,
+    ownerManagerOnly: true,
+  },
   {
     label: 'Guest banners',
     to: '/smart-link/banners',
     tags: ['banner', 'flash', 'hero', 'guest', 'smart link'],
     icon: Image,
+    ownerManagerOnly: true,
   },
   {
     label: 'Opening hours',
     to: '/smart-link/timings',
     tags: ['hours', 'timing', 'slots', 'guest', 'smart link'],
     icon: Clock,
+    ownerManagerOnly: true,
   },
   {
     label: 'Guest services',
     to: '/smart-link/services',
     tags: ['service', 'catalog', 'guest', 'price', 'smart link', 'category', 'subcategory', 'makeup', 'nails'],
     icon: Scissors,
+    ownerManagerOnly: true,
   },
   {
     label: 'WhatsApp Inbox',
@@ -57,6 +75,7 @@ const JUMPS: { label: string; to: string; tags: string[]; icon: LucideIcon }[] =
 ];
 
 export function TopbarJumpSearch({ className = '' }: { className?: string }) {
+  const { role, staffAccess } = useTenant();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -64,14 +83,25 @@ export function TopbarJumpSearch({ className = '' }: { className?: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
+  const allowedJumps = useMemo(() => {
+    if (!role) return JUMPS;
+    return JUMPS.filter((j) => {
+      if (j.ownerManagerOnly && role !== 'owner' && role !== 'manager') return false;
+      return canAccessPath(role, j.to, staffAccess, ROUTE_PERMISSIONS);
+    });
+  }, [role, staffAccess]);
+
+  const canCustomers = !role || hasPermission(role, 'customers:read', staffAccess);
+  const canPos = !role || hasPermission(role, 'pos:read', staffAccess);
+
   const matches = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return JUMPS.slice(0, 7);
-    return JUMPS.filter(
+    if (!needle) return allowedJumps.slice(0, 7);
+    return allowedJumps.filter(
       (j) =>
         j.label.toLowerCase().includes(needle) || j.tags.some((t) => t.includes(needle) || needle.includes(t)),
     );
-  }, [q]);
+  }, [allowedJumps, q]);
 
   const go = useCallback(
     (to: string) => {
@@ -163,16 +193,22 @@ export function TopbarJumpSearch({ className = '' }: { className?: string }) {
               );
             })}
           </ul>
-          <div className="jump-search-panel-foot">
-            <span className="text-muted">Record lookup:</span>{' '}
-            <Link to="/customers" className="jump-search-link" onClick={() => setOpen(false)}>
-              Customers
-            </Link>
-            <span className="text-muted"> · </span>
-            <Link to="/pos" className="jump-search-link" onClick={() => setOpen(false)}>
-              POS
-            </Link>
-          </div>
+          {canCustomers || canPos ? (
+            <div className="jump-search-panel-foot">
+              <span className="text-muted">Record lookup:</span>{' '}
+              {canCustomers ? (
+                <Link to="/customers" className="jump-search-link" onClick={() => setOpen(false)}>
+                  Customers
+                </Link>
+              ) : null}
+              {canCustomers && canPos ? <span className="text-muted"> · </span> : null}
+              {canPos ? (
+                <Link to="/pos" className="jump-search-link" onClick={() => setOpen(false)}>
+                  POS
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

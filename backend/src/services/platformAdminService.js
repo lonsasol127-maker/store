@@ -1,7 +1,9 @@
 import { resolveGuestBranding } from '../lib/orgBranding.js';
 import { getSupabaseAdmin } from '../lib/supabase.js';
 import * as crmModel from '../models/crmModel.js';
+import { clearMembershipCache } from '../lib/membershipCache.js';
 import { invalidateOrganizationLookup } from '../models/tenantModel.js';
+import { clearBootstrapCache } from './tenantBootstrapService.js';
 import * as guestMediaService from './guestMediaService.js';
 import * as platformGuestAppBrandingModel from '../models/platformGuestAppBrandingModel.js';
 import * as accessRequestModel from '../models/accessRequestModel.js';
@@ -43,6 +45,9 @@ export async function listOrganizations() {
     slug: row.slug,
     vertical: row.vertical,
     createdAt: row.created_at,
+    disconnected: Boolean(row.settings?.disconnected),
+    disconnectedAt: row.settings?.disconnectedAt ?? null,
+    disconnectedReason: row.settings?.disconnectedReason ?? null,
   }));
 }
 
@@ -93,6 +98,9 @@ export async function getOrganization(orgId) {
     slug: row.slug,
     vertical: row.vertical,
     createdAt: row.created_at,
+    disconnected: Boolean(row.settings?.disconnected),
+    disconnectedAt: row.settings?.disconnectedAt ?? null,
+    disconnectedReason: row.settings?.disconnectedReason ?? null,
     guestUrl: `/s/${row.slug}`,
     branches: branches.map((b) => ({ id: b.id, name: b.name, area: b.area ?? '' })),
     counts: {
@@ -109,6 +117,54 @@ export async function getOrganization(orgId) {
       displayLine2: resolved.wordmarkLine2,
     },
   };
+}
+
+/** Disconnects or reconnects an organization (blocks CRM & public Smart Link when disconnected). */
+export async function setOrganizationConnection(orgId, { connected, reason }, actorId = null) {
+  const sb = getSupabaseAdmin();
+  const { data: row, error } = await sb
+    .from('organization')
+    .select('id, slug, settings')
+    .eq('id', orgId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!row) {
+    const err = new Error('Organization not found');
+    err.status = 404;
+    throw err;
+  }
+
+  const prevSettings = row.settings && typeof row.settings === 'object' ? row.settings : {};
+  const cleanReason = typeof reason === 'string' && reason.trim() ? reason.trim() : null;
+  const now = new Date().toISOString();
+
+  const nextSettings = connected
+    ? {
+        ...prevSettings,
+        disconnected: false,
+        disconnectedAt: null,
+        disconnectedReason: null,
+        reconnectedAt: now,
+        reconnectedBy: actorId ?? null,
+      }
+    : {
+        ...prevSettings,
+        disconnected: true,
+        disconnectedAt: now,
+        disconnectedBy: actorId ?? null,
+        disconnectedReason: cleanReason,
+      };
+
+  const { error: updateErr } = await sb
+    .from('organization')
+    .update({ settings: nextSettings, updated_at: now })
+    .eq('id', row.id);
+  if (updateErr) throw updateErr;
+
+  invalidateOrganizationLookup(row.id, row.slug);
+  clearMembershipCache();
+  clearBootstrapCache();
+  return getOrganization(row.id);
 }
 
 /** @deprecated Per-org branding removed — use saveGuestAppBranding / PATCH /admin/guest-app-branding. */

@@ -12,17 +12,32 @@ tenantApp.get(
   verifyToken,
   requireDatabase,
   asyncHandler(async (req, res) => {
-    const payload = await tenantBootstrapService.bootstrapForAuthUser(req.authUser);
-    if (!payload) {
-      res.status(404).json({
-        error: {
-          code: 'NO_ORG',
-          message: 'No organization linked to this account yet.',
-        },
-      });
-      return;
+    try {
+      const payload = await tenantBootstrapService.bootstrapForAuthUser(req.authUser);
+      if (!payload) {
+        res.status(404).json({
+          error: {
+            code: 'NO_ORG',
+            message: 'No organization linked to this account yet.',
+          },
+        });
+        return;
+      }
+      res.json(payload);
+    } catch (err) {
+      if (err?.code === 'ORG_DISCONNECTED') {
+        res.status(403).json({
+          error: {
+            code: 'ORG_DISCONNECTED',
+            message: err.message,
+            orgName: err.orgName ?? null,
+            reason: err.reason ?? null,
+          },
+        });
+        return;
+      }
+      throw err;
     }
-    res.json(payload);
   }),
 );
 

@@ -1,37 +1,46 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api';
-import { readBootstrapCache, writeBootstrapCache } from '@/lib/apiCache';
-import { setStoredTenant } from '@/lib/tenantStorage';
+import { clearBootstrapCache, invalidateApiCache, readBootstrapCache, writeBootstrapCache } from '@/lib/apiCache';
+import { clearStoredTenant, setStoredTenant } from '@/lib/tenantStorage';
+import { normalizeStaffAccess, type StaffAccessConfig } from '@lon-crm/shared';
 
 type Branch = { id: string; name: string; area?: string; factor?: number };
 
 type TenantState = {
   ready: boolean;
   error: string | null;
+  disconnected: { orgName?: string | null; reason?: string | null } | null;
   orgSlug: string | null;
   orgName: string | null;
   role: string | null;
+  staffAccess: StaffAccessConfig | null;
   branchId: string | null;
   branches: Branch[];
+  updateStaffAccess: (next: StaffAccessConfig) => void;
 };
 
 const TenantContext = createContext<TenantState>({
   ready: false,
   error: null,
+  disconnected: null,
   orgSlug: null,
   orgName: null,
   role: null,
+  staffAccess: null,
   branchId: null,
   branches: [],
+  updateStaffAccess: () => {},
 });
 
 export function TenantProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<TenantState>({
+  const [state, setState] = useState<Omit<TenantState, 'updateStaffAccess'>>({
     ready: false,
     error: null,
+    disconnected: null,
     orgSlug: null,
     orgName: null,
     role: null,
+    staffAccess: null,
     branchId: null,
     branches: [],
   });
@@ -43,6 +52,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       orgSlug: string;
       orgName?: string;
       role?: string;
+      staffAccess?: StaffAccessConfig;
       branchId?: string | null;
       branches?: Branch[];
     }) {
@@ -51,9 +61,11 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       setState({
         ready: true,
         error: null,
+        disconnected: null,
         orgSlug: data.orgSlug,
         orgName: data.orgName ?? null,
         role: data.role ?? null,
+        staffAccess: data.staffAccess ? normalizeStaffAccess(data.staffAccess) : null,
         branchId,
         branches: data.branches ?? [],
       });
@@ -63,6 +75,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       orgSlug?: string;
       orgName?: string;
       role?: string;
+      staffAccess?: StaffAccessConfig;
       branchId?: string | null;
       branches?: Branch[];
     } | null;
@@ -74,13 +87,34 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     apiFetch('/tenant/bootstrap')
       .then(async (r) => {
         if (!r.ok) {
-          const body = await r.json().catch(() => ({}));
+          const body = (await r.json().catch(() => ({}))) as {
+            error?: { code?: string; message?: string; orgName?: string | null; reason?: string | null };
+          };
+          if (body?.error?.code === 'ORG_DISCONNECTED') {
+            clearStoredTenant();
+            clearBootstrapCache();
+            invalidateApiCache();
+            if (!cancelled) {
+              setState({
+                ready: true,
+                error: body.error.message ?? 'Workspace disconnected.',
+                disconnected: { orgName: body.error.orgName, reason: body.error.reason },
+                orgSlug: null,
+                orgName: null,
+                role: null,
+                staffAccess: null,
+                branchId: null,
+                branches: [],
+              });
+            }
+            return null;
+          }
           throw new Error(body?.error?.message ?? `HTTP ${r.status}`);
         }
         return r.json();
       })
       .then((data) => {
-        if (cancelled) return;
+        if (cancelled || !data) return;
         writeBootstrapCache(data as Record<string, unknown>);
         applyBootstrap(data);
       })
@@ -101,7 +135,16 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const value = useMemo(() => state, [state]);
+  const updateStaffAccess = useCallback((next: StaffAccessConfig) => {
+    const normalized = normalizeStaffAccess(next);
+    setState((s) => ({ ...s, staffAccess: normalized }));
+    const cached = readBootstrapCache();
+    if (cached) {
+      writeBootstrapCache({ ...cached, staffAccess: normalized });
+    }
+  }, []);
+
+  const value = useMemo(() => ({ ...state, updateStaffAccess }), [state, updateStaffAccess]);
   return <TenantContext.Provider value={value}>{children}</TenantContext.Provider>;
 }
 

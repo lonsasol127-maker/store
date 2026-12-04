@@ -20,6 +20,10 @@ import * as customerCreateService from '../services/customerCreateService.js';
 import * as customerUpdateService from '../services/customerUpdateService.js';
 import * as notificationsService from '../services/notificationsService.js';
 import * as guestCatalogService from '../services/guestCatalogService.js';
+import * as crmModel from '../models/crmModel.js';
+import { invalidateOrganizationLookup } from '../models/tenantModel.js';
+import { clearMembershipCache } from '../lib/membershipCache.js';
+import { clearBootstrapCache } from '../services/tenantBootstrapService.js';
 import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
 const modulesApp = express.Router();
@@ -261,12 +265,43 @@ modulesApp.get(
       res.status(400).json({ error: { code: 'BRANCH_REQUIRED', message: 'No branch available' } });
       return;
     }
-    res.json(await notificationsService.getNotifications(req.context.orgId, branchId));
+    res.json(
+      await notificationsService.getNotifications(req.context.orgId, branchId, {
+        role: req.context.role,
+        profileId: req.context.profileId,
+        staffAccess: req.context.staffAccess,
+      }),
+    );
+  }),
+);
+
+modulesApp.get(
+  `${API_PREFIX}/settings/staff-access`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    const staffAccess = await crmModel.getStaffAccessSettings(req.context.orgId);
+    res.json({ staffAccess });
+  }),
+);
+
+modulesApp.patch(
+  `${API_PREFIX}/settings/staff-access`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    const staffAccess = await crmModel.saveStaffAccessSettings(
+      req.context.orgId,
+      req.body?.staffAccess ?? req.body ?? {},
+    );
+    invalidateOrganizationLookup(req.context.orgId, req.context.orgSlug);
+    clearMembershipCache();
+    clearBootstrapCache();
+    res.json({ staffAccess });
   }),
 );
 
 modulesApp.get(
   `${API_PREFIX}/inventory`,
+  requirePermission('inventory:read'),
   asyncHandler(async (req, res) => {
     res.json(await inventoryService.getInventory(req.context.orgId));
   }),
@@ -274,6 +309,7 @@ modulesApp.get(
 
 modulesApp.get(
   `${API_PREFIX}/marketing`,
+  requirePermission('marketing:read'),
   asyncHandler(async (req, res) => {
     res.json(await marketingService.getMarketing(req.context.orgId));
   }),
@@ -281,6 +317,7 @@ modulesApp.get(
 
 modulesApp.get(
   `${API_PREFIX}/ai/studio`,
+  requirePermission('ai:read'),
   asyncHandler(async (req, res) => {
     res.json(await aiService.getAiStudio(req.context.orgId));
   }),

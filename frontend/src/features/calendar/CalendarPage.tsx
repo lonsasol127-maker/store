@@ -15,6 +15,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { hasPermission } from '@lon-crm/shared';
 import { BOOK_APPOINTMENT_EVENT } from '@/lib/bookAppointment';
 import { calendarStylistColor } from '@/features/calendar/calendarStaffColors';
+import { NEW_BOOKING_EVENT } from '@/layout/LiveBookingToaster';
 
 const HOUR = 72;
 const H0 = 9;
@@ -46,6 +47,10 @@ export function CalendarPage() {
   const [bookOpen, setBookOpen] = useState(searchParams.get('book') === '1');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
 
   const openBook = useCallback(() => {
     setBookOpen(true);
@@ -66,8 +71,16 @@ export function CalendarPage() {
     function onBook() {
       setBookOpen(true);
     }
+    function onNewBooking() {
+      invalidateApiCache('calendar');
+      setReloadKey((k) => k + 1);
+    }
     window.addEventListener(BOOK_APPOINTMENT_EVENT, onBook);
-    return () => window.removeEventListener(BOOK_APPOINTMENT_EVENT, onBook);
+    window.addEventListener(NEW_BOOKING_EVENT, onNewBooking);
+    return () => {
+      window.removeEventListener(BOOK_APPOINTMENT_EVENT, onBook);
+      window.removeEventListener(NEW_BOOKING_EVENT, onNewBooking);
+    };
   }, []);
 
   const path = useMemo(() => {
@@ -77,19 +90,58 @@ export function CalendarPage() {
 
   const { data, loading, error } = useFetch<CalData>(ready ? path : '', [ready, path, reloadKey]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    setStatusError(null);
+  }, [selectedId]);
+
   const stylists = data?.stylists ?? [];
   const offsets = useMemo(() => Array.from({ length: 9 }, (_, i) => i - 1), []);
+  const visibleAppointments = useMemo(
+    () =>
+      (data?.appointments ?? []).filter(
+        (a) => a.status !== 'completed' && a.status !== 'cancelled' && !dismissedIds.has(a.id),
+      ),
+    [data?.appointments, dismissedIds],
+  );
 
   async function patchStatus(status: string) {
-    if (!selectedId) return;
-    const res = await apiFetch(`/calendar/appointments/${selectedId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
+    if (!selectedId || updatingStatus) return;
+    const targetId = selectedId;
+    setUpdatingStatus(status);
+    setStatusError(null);
+    try {
+      const res = await apiFetch(`/calendar/appointments/${targetId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        setStatusError(errBody?.error?.message ?? 'Could not update appointment status.');
+        return;
+      }
+      if (status === 'completed' || status === 'cancelled') {
+        setDismissedIds((prev) => new Set(prev).add(targetId));
+        setNotice('Marked completed — recorded for revenue and removed from calendar.');
+      } else if (status === 'in-progress') {
+        setNotice('Checked in — guest marked in chair.');
+      } else if (status === 'no-show') {
+        setNotice('Marked as no-show.');
+      } else {
+        setNotice('Appointment confirmed.');
+      }
       invalidateApiCache();
       setSelectedId(null);
       setReloadKey((k) => k + 1);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Could not update appointment status.');
+    } finally {
+      setUpdatingStatus(null);
     }
   }
 
@@ -133,7 +185,8 @@ export function CalendarPage() {
   const stylistMap = new Map(data.stylists.map((s) => [s.id, s]));
   const gridCols = `64px repeat(${Math.max(data.stylists.length, 1)}, minmax(150px, 1fr))`;
   const bodyHeight = (H1 - H0) * HOUR;
-  const selected = data.appointments.find((a) => a.id === selectedId);
+  const selected = visibleAppointments.find((a) => a.id === selectedId);
+  const dismissedOnActiveDay = data.appointments.filter((a) => dismissedIds.has(a.id)).length;
 
   return (
     <div>
@@ -150,11 +203,18 @@ export function CalendarPage() {
         }
       />
 
+      {notice ? (
+        <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[12.5px] font-medium text-emerald-800">
+          {notice}
+        </div>
+      ) : null}
+
       <Card padding={false} className="p-3 mb-4 flex items-center gap-1.5 overflow-x-auto">
         {offsets.map((o) => {
           const d = new Date();
           d.setDate(d.getDate() + o);
-          const count = data.dayCounts[String(o)] ?? 0;
+          const rawCount = data.dayCounts[String(o)] ?? 0;
+          const count = o === dayOffset ? Math.max(0, rawCount - dismissedOnActiveDay) : rawCount;
           return (
             <button
               key={o}
@@ -186,7 +246,7 @@ export function CalendarPage() {
           <div className="p-3 text-[10.5px] text-muted font-semibold uppercase">IST</div>
           {data.stylists.map((s, stylistIndex) => {
             const accent = calendarStylistColor(stylistIndex);
-            const mine = data.appointments.filter((a) => a.stylistId === s.id);
+            const mine = visibleAppointments.filter((a) => a.stylistId === s.id);
             const util = Math.min(
               100,
               Math.round((mine.reduce((x, a) => x + a.duration, 0) / (H1 - H0)) * 100),
@@ -234,7 +294,7 @@ export function CalendarPage() {
               const accent = calendarStylistColor(stylistIndex);
               return (
               <div key={s.id} className="cal-col relative">
-                {data.appointments
+                {visibleAppointments
                   .filter((a) => a.stylistId === s.id)
                   .map((a) => (
                     <button
@@ -281,6 +341,7 @@ export function CalendarPage() {
               Revenue counts after <strong className="text-ink font-semibold">Check in</strong> or{' '}
               <strong className="text-ink font-semibold">Complete</strong>. Confirmed-only stays off the dashboard.
             </p>
+            {statusError ? <p className="text-[12px] font-medium text-hot mt-2">{statusError}</p> : null}
             {canBook ? (
               <div className="mt-4 grid grid-cols-2 gap-2">
                 {(
@@ -291,8 +352,14 @@ export function CalendarPage() {
                     ['confirmed', 'Confirm'],
                   ] as const
                 ).map(([st, label]) => (
-                  <button key={st} type="button" className="btn-ghost !h-9 !text-[12px]" onClick={() => patchStatus(st)}>
-                    {label}
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={Boolean(updatingStatus)}
+                    className={`!h-9 !text-[12px] ${st === 'completed' ? 'btn-primary justify-center' : 'btn-ghost'}`}
+                    onClick={() => void patchStatus(st)}
+                  >
+                    {updatingStatus === st ? 'Updating…' : label}
                   </button>
                 ))}
               </div>

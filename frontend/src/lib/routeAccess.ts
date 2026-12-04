@@ -13,4 +13,5 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   '/smart-link/timings': 'marketing:read',
   '/smart-link/services': 'marketing:read',
   '/ai': 'ai:read',
+  '/settings': 'settings:read',
 };

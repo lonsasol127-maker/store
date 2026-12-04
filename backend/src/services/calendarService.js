@@ -53,6 +53,7 @@ async function appointmentCountsByOffset(orgId, branchId, startOffset, endOffset
   for (let o = startOffset; o <= endOffset; o++) counts[o] = 0;
 
   for (const row of rows) {
+    if (row.status === 'COMPLETED' || row.status === 'CANCELLED') continue;
     for (let o = startOffset; o <= endOffset; o++) {
       const { from, to } = istDayBounds(o);
       const t = new Date(row.starts_at).getTime();
@@ -87,10 +88,14 @@ export async function getCalendar(orgId, branchId, dayOffset = 0) {
     rollup.set(id, prev);
   }
 
+  const visibleAppointments = appts.filter(
+    (a) => a.status !== 'COMPLETED' && a.status !== 'CANCELLED',
+  );
+
   return {
     dayOffset: offset,
     stylists: staffRows.map((row) => mapStaff(row, rollup)),
-    appointments: appts.map((a) => mapAppointment(a, factor)),
+    appointments: visibleAppointments.map((a) => mapAppointment(a, factor)),
     dayCounts,
     dayLabel: date.toLocaleDateString('en-IN', {
       weekday: 'long',

@@ -2,7 +2,7 @@ import { Card } from '@/components/Card';
 import { PageHeader } from '@/components/PageHeader';
 import { Modal } from '@/components/ui/Modal';
 import { PageLoading } from '@/components/ui/PageState';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, invalidateApiCache } from '@/lib/api';
 import {
   Building2,
   Check,
@@ -11,6 +11,8 @@ import {
   ImageIcon,
   Inbox,
   MapPin,
+  Power,
+  RefreshCw,
   Search,
   Sparkles,
   Tags,
@@ -24,7 +26,12 @@ type Organization = {
   slug: string;
   vertical: string;
   createdAt: string;
+  disconnected?: boolean;
+  disconnectedAt?: string | null;
+  disconnectedReason?: string | null;
 };
+
+type ConnectionFilter = 'all' | 'connected' | 'disconnected';
 
 type OrganizationDetails = Organization & {
   guestUrl?: string;
@@ -47,6 +54,7 @@ export function PlatformOrganizationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ConnectionFilter>('all');
 
   const [selectedOrg, setSelectedOrg] = useState<Organization | null>(null);
   const [details, setDetails] = useState<OrganizationDetails | null>(null);
@@ -54,6 +62,10 @@ export function PlatformOrganizationsPage() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [connectionBusyId, setConnectionBusyId] = useState<string | null>(null);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [disconnectReason, setDisconnectReason] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,9 +85,12 @@ export function PlatformOrganizationsPage() {
     void load();
   }, [load]);
 
-  async function openOrgModal(org: Organization) {
+  async function openOrgModal(org: Organization, opts?: { promptDisconnect?: boolean }) {
     setSelectedOrg(org);
     setDetailsError(null);
+    setConnectionError(null);
+    setConfirmDisconnect(Boolean(opts?.promptDisconnect && !org.disconnected));
+    setDisconnectReason('');
     const cached = detailsCache[org.id];
     if (cached) {
       setDetails(cached);
@@ -105,6 +120,68 @@ export function PlatformOrganizationsPage() {
     setSelectedOrg(null);
     setDetails(null);
     setDetailsError(null);
+    setConnectionError(null);
+    setConfirmDisconnect(false);
+    setDisconnectReason('');
+  }
+
+  async function updateOrgConnection(orgId: string, connected: boolean, reason?: string) {
+    if (connectionBusyId) return;
+    setConnectionBusyId(orgId);
+    setConnectionError(null);
+    setError(null);
+    try {
+      const res = await apiFetch(`/admin/organizations/${encodeURIComponent(orgId)}/connection`, {
+        method: 'PATCH',
+        body: JSON.stringify({ connected, reason }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        organization?: OrganizationDetails;
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.organization) {
+        const msg = json?.error?.message ?? 'Could not update organization connection.';
+        if (selectedOrg?.id === orgId) setConnectionError(msg);
+        else setError(msg);
+        return;
+      }
+      const updated = json.organization;
+      invalidateApiCache();
+      setOrganizations((prev) =>
+        prev.map((item) =>
+          item.id === orgId
+            ? {
+                ...item,
+                disconnected: updated.disconnected,
+                disconnectedAt: updated.disconnectedAt,
+                disconnectedReason: updated.disconnectedReason,
+              }
+            : item,
+        ),
+      );
+      setDetailsCache((prev) => ({ ...prev, [orgId]: updated }));
+      if (selectedOrg?.id === orgId) {
+        setSelectedOrg((prev) =>
+          prev
+            ? {
+                ...prev,
+                disconnected: updated.disconnected,
+                disconnectedAt: updated.disconnectedAt,
+                disconnectedReason: updated.disconnectedReason,
+              }
+            : null,
+        );
+        setDetails(updated);
+      }
+      setConfirmDisconnect(false);
+      setDisconnectReason('');
+    } catch {
+      const msg = 'Could not update organization connection.';
+      if (selectedOrg?.id === orgId) setConnectionError(msg);
+      else setError(msg);
+    } finally {
+      setConnectionBusyId(null);
+    }
   }
 
   function copyFrontpageLink(slug: string) {
@@ -114,16 +191,28 @@ export function PlatformOrganizationsPage() {
     window.setTimeout(() => setCopiedSlug((prev) => (prev === slug ? null : prev)), 2000);
   }
 
+  const connectedCount = useMemo(
+    () => organizations.filter((o) => !o.disconnected).length,
+    [organizations],
+  );
+  const disconnectedCount = useMemo(
+    () => organizations.filter((o) => Boolean(o.disconnected)).length,
+    [organizations],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return organizations;
-    return organizations.filter(
-      (o) =>
+    return organizations.filter((o) => {
+      if (statusFilter === 'connected' && o.disconnected) return false;
+      if (statusFilter === 'disconnected' && !o.disconnected) return false;
+      if (!q) return true;
+      return (
         o.name.toLowerCase().includes(q) ||
         o.slug.toLowerCase().includes(q) ||
-        o.vertical.toLowerCase().includes(q),
-    );
-  }, [organizations, query]);
+        o.vertical.toLowerCase().includes(q)
+      );
+    });
+  }, [organizations, query, statusFilter]);
 
   const activeDetails = details ?? selectedOrg;
 
@@ -186,7 +275,29 @@ export function PlatformOrganizationsPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h2 className="text-[15px] font-semibold text-ink">Organizations ({filtered.length})</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-[15px] font-semibold text-ink mr-1">Organizations ({filtered.length})</h2>
+          {(
+            [
+              ['all', `All (${organizations.length})`],
+              ['connected', `Connected (${connectedCount})`],
+              ['disconnected', `Disconnected (${disconnectedCount})`],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold border transition ${
+                statusFilter === key
+                  ? 'border-sky2 bg-bg-glass text-ink'
+                  : 'border-line text-muted hover:text-ink'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="relative w-full sm:w-72">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
           <input
@@ -205,54 +316,103 @@ export function PlatformOrganizationsPage() {
         <p className="text-sm text-muted">No organizations yet — approve an access request first.</p>
       ) : null}
       {!loading && organizations.length > 0 && filtered.length === 0 ? (
-        <p className="text-sm text-muted">No organizations match “{query}”.</p>
+        <p className="text-sm text-muted">No organizations match the current filter.</p>
       ) : null}
 
       <ul className="space-y-3">
-        {filtered.map((org) => (
-          <li key={org.id}>
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => void openOrgModal(org)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  void openOrgModal(org);
-                }
-              }}
-              className="cursor-pointer rounded-2xl focus:outline-none focus:ring-2 focus:ring-sky2"
-            >
-              <Card className="flex flex-wrap items-center justify-between gap-3 py-4 hover:border-sky2 transition">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold text-ink">{org.name}</p>
-                    <span className="rounded-full border border-line bg-bg-glass px-2 py-0.5 text-[10px] font-semibold text-muted">
-                      {org.vertical}
+        {filtered.map((org) => {
+          const isDisconnected = Boolean(org.disconnected);
+          const busy = connectionBusyId === org.id;
+          return (
+            <li key={org.id}>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => void openOrgModal(org)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    void openOrgModal(org);
+                  }
+                }}
+                className="cursor-pointer rounded-2xl focus:outline-none focus:ring-2 focus:ring-sky2"
+              >
+                <Card
+                  className={`flex flex-wrap items-center justify-between gap-3 py-4 transition ${
+                    isDisconnected ? 'border-rose-200/80 bg-rose-50/30 hover:border-rose-300' : 'hover:border-sky2'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-ink">{org.name}</p>
+                      <span className="rounded-full border border-line bg-bg-glass px-2 py-0.5 text-[10px] font-semibold text-muted">
+                        {org.vertical}
+                      </span>
+                      {isDisconnected ? (
+                        <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+                          Disconnected
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Connected
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-muted mt-0.5">
+                      {org.slug} · guest: <code className="text-ink">/s/{org.slug}</code>
+                      {isDisconnected && org.disconnectedReason ? ` · ${org.disconnectedReason}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!isDisconnected ? (
+                      <a
+                        href={`/s/${org.slug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="btn-secondary !h-8 text-xs gap-1"
+                        title="Open guest frontpage"
+                      >
+                        <ExternalLink size={13} />
+                        Frontpage
+                      </a>
+                    ) : null}
+                    {isDisconnected ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void updateOrgConnection(org.id, true);
+                        }}
+                        className="btn-primary !h-8 text-xs gap-1"
+                      >
+                        <RefreshCw size={13} />
+                        {busy ? 'Reconnecting…' : 'Reconnect'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openOrgModal(org, { promptDisconnect: true });
+                        }}
+                        className="btn-secondary !h-8 text-xs gap-1 text-hot hover:border-rose-300"
+                      >
+                        <Power size={13} />
+                        Disconnect
+                      </button>
+                    )}
+                    <span className="text-xs text-muted hidden sm:inline">
+                      {new Date(org.createdAt).toLocaleDateString()}
                     </span>
                   </div>
-                  <p className="text-sm text-muted mt-0.5">
-                    {org.slug} · guest: <code className="text-ink">/s/{org.slug}</code>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <a
-                    href={`/s/${org.slug}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="btn-secondary !h-8 text-xs gap-1"
-                    title="Open guest frontpage"
-                  >
-                    <ExternalLink size={13} />
-                    Frontpage
-                  </a>
-                  <span className="text-xs text-muted">{new Date(org.createdAt).toLocaleDateString()}</span>
-                </div>
-              </Card>
-            </div>
-          </li>
-        ))}
+                </Card>
+              </div>
+            </li>
+          );
+        })}
       </ul>
 
       <Modal
@@ -268,6 +428,107 @@ export function PlatformOrganizationsPage() {
           <p className="text-sm text-hot py-2">{detailsError}</p>
         ) : activeDetails ? (
           <div className="space-y-4">
+            <div
+              className={`rounded-xl border p-3.5 ${
+                activeDetails.disconnected
+                  ? 'border-rose-200 bg-rose-50/70'
+                  : 'border-line bg-bg-glass'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] uppercase tracking-wider text-muted font-semibold">
+                      Connection status
+                    </span>
+                    {activeDetails.disconnected ? (
+                      <span className="rounded-full border border-rose-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+                        Disconnected
+                      </span>
+                    ) : (
+                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        Connected
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted mt-1">
+                    {activeDetails.disconnected
+                      ? 'Staff CRM login and the guest booking frontpage are paused until reconnected.'
+                      : 'Staff CRM workspace and guest frontpage link are live.'}
+                  </p>
+                  {activeDetails.disconnected && activeDetails.disconnectedReason ? (
+                    <p className="text-xs font-medium text-rose-700 mt-1">
+                      Reason: {activeDetails.disconnectedReason}
+                    </p>
+                  ) : null}
+                </div>
+
+                {activeDetails.disconnected ? (
+                  <button
+                    type="button"
+                    disabled={connectionBusyId === activeDetails.id}
+                    onClick={() => void updateOrgConnection(activeDetails.id, true)}
+                    className="btn-primary !h-9 text-xs gap-1.5 shrink-0"
+                  >
+                    <RefreshCw size={14} />
+                    {connectionBusyId === activeDetails.id ? 'Reconnecting…' : 'Reconnect organization'}
+                  </button>
+                ) : !confirmDisconnect ? (
+                  <button
+                    type="button"
+                    disabled={connectionBusyId === activeDetails.id}
+                    onClick={() => setConfirmDisconnect(true)}
+                    className="btn-secondary !h-9 text-xs gap-1.5 text-hot hover:border-rose-300 shrink-0"
+                  >
+                    <Power size={14} />
+                    Disconnect organization
+                  </button>
+                ) : null}
+              </div>
+
+              {confirmDisconnect && !activeDetails.disconnected ? (
+                <div className="mt-3 pt-3 border-t border-line space-y-2.5">
+                  <p className="text-xs font-medium text-ink">
+                    Disconnect <strong>{activeDetails.name}</strong>? No data will be deleted; CRM users will be blocked from signing in and <code className="text-xs">/s/{activeDetails.slug}</code> will go offline until reconnected.
+                  </p>
+                  <input
+                    type="text"
+                    className="inp !h-9 text-xs w-full"
+                    placeholder="Optional reason (e.g. subscription paused, requested disconnect)"
+                    value={disconnectReason}
+                    onChange={(e) => setDisconnectReason(e.target.value)}
+                  />
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      className="btn-ghost !h-8 text-xs"
+                      disabled={connectionBusyId === activeDetails.id}
+                      onClick={() => {
+                        setConfirmDisconnect(false);
+                        setDisconnectReason('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={connectionBusyId === activeDetails.id}
+                      onClick={() =>
+                        void updateOrgConnection(activeDetails.id, false, disconnectReason)
+                      }
+                      className="rounded-xl bg-rose-600 px-3.5 h-8 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                    >
+                      {connectionBusyId === activeDetails.id ? 'Disconnecting…' : 'Confirm disconnect'}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {connectionError ? (
+                <p className="text-xs font-medium text-hot mt-2">{connectionError}</p>
+              ) : null}
+            </div>
+
             <div className="rounded-xl border border-line bg-bg-glass p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Guest frontpage</div>

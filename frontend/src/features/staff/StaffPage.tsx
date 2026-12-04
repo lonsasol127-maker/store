@@ -15,8 +15,9 @@ import { useFetch } from '@/hooks/useFetch';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { kpiAccentFor } from '@/lib/kpiTints';
-import { Download, IndianRupee, Pencil, Sparkles, Star, Trash2, TrendingUp, Users } from 'lucide-react';
+import { Download, IndianRupee, Pencil, ShieldCheck, Sparkles, Star, Trash2, TrendingUp, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 
 type StaffRow = {
@@ -166,12 +167,20 @@ export function StaffPage() {
         title="Staff & Payroll"
         subtitle="Manage team logins, chair revenue, attendance, and monthly net pay for this branch."
         actions={
-          allStaff.length > 0 ? (
-            <button type="button" className="btn-ghost" onClick={exportPayrollExcel}>
-              <Download size={16} />
-              Export payroll
-            </button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage ? (
+              <Link to="/settings" className="btn-secondary !h-9 text-xs gap-1.5 no-underline">
+                <ShieldCheck size={15} />
+                Staff page permissions
+              </Link>
+            ) : null}
+            {allStaff.length > 0 ? (
+              <button type="button" className="btn-ghost" onClick={exportPayrollExcel}>
+                <Download size={16} />
+                Export payroll
+              </button>
+            ) : null}
+          </div>
         }
       />
 

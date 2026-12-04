@@ -1,8 +1,15 @@
-import { homeRouteForRole } from '@lon-crm/shared';
+import { homeRouteForRole, type StaffAccessConfig } from '@lon-crm/shared';
 import type { NavigateFunction } from 'react-router-dom';
 import { apiFetchWithTimeout, getApiBaseUrl } from '@/lib/api';
-import { writeBootstrapCache } from '@/lib/apiCache';
-import { setStoredTenant } from '@/lib/tenantStorage';
+import { clearBootstrapCache, invalidateApiCache, writeBootstrapCache } from '@/lib/apiCache';
+import { clearStoredTenant, setStoredTenant } from '@/lib/tenantStorage';
+
+export function buildDisconnectedRoute(orgName?: string | null, reason?: string | null) {
+  const params = new URLSearchParams({ reason: 'disconnected' });
+  if (orgName) params.set('org', orgName);
+  if (reason) params.set('note', reason);
+  return `/access-pending?${params.toString()}`;
+}
 
 export async function isSuperadminSession(): Promise<boolean> {
   const res = await apiFetchWithTimeout('/auth/superadmin', {}, 12_000);
@@ -28,6 +35,7 @@ export async function redirectAfterAuth(navigate: NavigateFunction) {
         orgSlug: string;
         branchId: string | null;
         role: string;
+        staffAccess?: StaffAccessConfig;
         orgName?: string;
         branches?: unknown[];
       };
@@ -36,7 +44,26 @@ export async function redirectAfterAuth(navigate: NavigateFunction) {
       if (data.branchId) {
         void apiFetchWithTimeout(`dashboard/detail?branchId=${encodeURIComponent(data.branchId)}`, {}, 12_000);
       }
-      navigate(homeRouteForRole(data.role), { replace: true });
+      navigate(homeRouteForRole(data.role, data.staffAccess), { replace: true });
+      return;
+    }
+
+    const errBody = (await res.clone().json().catch(() => ({}))) as {
+      error?: { code?: string; orgName?: string | null; reason?: string | null };
+    };
+    if (errBody?.error?.code === 'ORG_DISCONNECTED') {
+      clearStoredTenant();
+      clearBootstrapCache();
+      invalidateApiCache();
+      try {
+        if (await isSuperadminSession()) {
+          navigate('/platform', { replace: true });
+          return;
+        }
+      } catch {
+        /* fall through */
+      }
+      navigate(buildDisconnectedRoute(errBody.error.orgName, errBody.error.reason), { replace: true });
       return;
     }
 
