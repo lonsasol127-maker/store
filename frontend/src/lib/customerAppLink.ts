@@ -7,6 +7,13 @@ export function buildSalonCustomerUrl(orgSlug: string): string {
   return `${origin}/s/${encodeURIComponent(slug)}`;
 }
 
+export function buildSalonStaffUrl(orgSlug: string): string {
+  const slug = orgSlug.trim();
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  return `${origin}/team/${encodeURIComponent(slug)}`;
+}
+
 export function rememberSalonSlug(orgSlug: string) {
   try {
     localStorage.setItem(SALON_SLUG_KEY, orgSlug.trim());

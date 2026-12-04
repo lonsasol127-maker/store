@@ -1,6 +1,7 @@
 import { Card } from '@/components/Card';
 import { PageHeader } from '@/components/PageHeader';
 import { SalonCustomerAppCard } from '@/components/SalonCustomerAppCard';
+import { SalonStaffAppCard } from '@/components/SalonStaffAppCard';
 import { useTenant } from '@/context/TenantContext';
 import { buildSalonCustomerUrl } from '@/lib/customerAppLink';
 import { Link2, MessageCircle } from 'lucide-react';
@@ -13,11 +14,12 @@ export function SmartLinkPage() {
     <div className="smart-link-page">
       <PageHeader
         title="Smart Link"
-        subtitle={`Guest app & booking for ${orgName ?? 'your salon'}`}
+        subtitle={`Guest & team mobile apps for ${orgName ?? 'your salon'}`}
       />
 
       <div className="space-y-4">
         <SalonCustomerAppCard />
+        <SalonStaffAppCard />
 
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="p-5">

@@ -316,4 +316,41 @@ publicApp.get(
   }),
 );
 
+/** Per-salon Staff & Manager PWA manifest — start_url / scope = /team/:orgSlug. */
+publicApp.get(
+  `${API_PREFIX}/public/staff/manifest.webmanifest`,
+  asyncHandler(async (req, res) => {
+    const orgKey = String(req.query.org ?? 'lon-demo').trim();
+    const org = await findOrganizationByIdOrSlug(orgKey);
+    const slug = org?.slug ?? orgKey;
+    const name = org?.name ?? 'Salon';
+    const short =
+      `${name} Team`.replace(/\s+/g, ' ').trim().slice(0, 12) || 'Team';
+    const startUrl = `/team/${encodeURIComponent(slug)}`;
+    const iconBase = `${API_PREFIX}/public/guest/icon.svg?org=${encodeURIComponent(slug)}`;
+
+    const manifest = {
+      id: startUrl,
+      name: `${name} — Staff & Manager`,
+      short_name: short,
+      description: `Daily schedule, clients, stock & shift tracker for ${name} team.`,
+      start_url: startUrl,
+      scope: startUrl,
+      display: 'standalone',
+      display_override: ['standalone', 'minimal-ui'],
+      background_color: '#171017',
+      theme_color: '#2a1520',
+      orientation: 'portrait-primary',
+      icons: [
+        { src: iconBase, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        { src: `${iconBase}&maskable=1`, sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+      ],
+    };
+
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('application/manifest+json');
+    res.send(JSON.stringify(manifest));
+  }),
+);
+
 export default publicApp;
