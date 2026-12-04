@@ -136,9 +136,10 @@ export async function ensureGuestAuthUser({ phone, fullName }) {
   return null;
 }
 
-async function findAuthUserIdByEmail(email) {
+export async function findAuthUserIdByEmail(email) {
   const sb = getSupabaseAdmin();
-  const { data: prof } = await sb.from('profile').select('id').eq('email', email).maybeSingle();
+  const normalized = String(email).trim().toLowerCase();
+  const { data: prof } = await sb.from('profile').select('id').eq('email', normalized).maybeSingle();
   if (prof?.id) return prof.id;
 
   let page = 1;
@@ -146,10 +147,26 @@ async function findAuthUserIdByEmail(email) {
   for (let i = 0; i < 10; i += 1) {
     const { data, error } = await sb.auth.admin.listUsers({ page, perPage });
     if (error) throw error;
-    const match = data.users?.find((u) => u.email?.toLowerCase() === email);
+    const match = data.users?.find((u) => u.email?.toLowerCase() === normalized);
     if (match?.id) return match.id;
     if ((data.users?.length ?? 0) < perPage) break;
     page += 1;
   }
   return null;
+}
+
+/** Directly sets a Supabase Auth user's password using Admin API (for approved resets). */
+export async function setAuthUserPasswordById(userId, password) {
+  const cleanPassword = String(password ?? '');
+  if (cleanPassword.length < 6) {
+    const err = new Error('Password must be at least 6 characters');
+    err.status = 400;
+    throw err;
+  }
+  const sb = getSupabaseAdmin();
+  const { error } = await sb.auth.admin.updateUserById(userId, {
+    password: cleanPassword,
+    email_confirm: true,
+  });
+  if (error) throw error;
 }

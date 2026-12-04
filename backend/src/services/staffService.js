@@ -44,6 +44,8 @@ export async function getStaffPayroll(orgId, branchId) {
       services: period.services,
       attendance: stats.attendance ?? null,
       shift: stats.shift ?? null,
+      passwordResetRequestedAt: stats.passwordReset?.pending ? stats.passwordReset.requestedAt ?? null : null,
+      passwordResetNote: stats.passwordReset?.pending ? stats.passwordReset.note ?? null : null,
       base: baseAdj,
       commission,
       netPay,

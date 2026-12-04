@@ -54,6 +54,11 @@ const PlatformOrganizationsPage = lazy(() =>
 const PlatformRequestsPage = lazy(() =>
   import('@/features/platform/PlatformRequestsPage').then((m) => ({ default: m.PlatformRequestsPage })),
 );
+const PlatformPasswordResetsPage = lazy(() =>
+  import('@/features/platform/PlatformPasswordResetsPage').then((m) => ({
+    default: m.PlatformPasswordResetsPage,
+  })),
+);
 const PlatformGuestCategoriesPage = lazy(() =>
   import('@/features/platform/PlatformGuestCategoriesPage').then((m) => ({
     default: m.PlatformGuestCategoriesPage,
@@ -119,12 +124,14 @@ export default function App() {
 
         <Route element={<GuestOnlyRoute />}>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<LoginPage initialMode="forgot" />} />
         </Route>
 
         <Route element={<PlatformAdminRoute />}>
           <Route path="/platform" element={<PlatformShell />}>
             <Route index element={<Navigate to="/platform/organizations" replace />} />
             <Route path="access-requests" element={<PlatformAccessRequestsPage />} />
+            <Route path="password-resets" element={<PlatformPasswordResetsPage />} />
             <Route path="organizations" element={<PlatformOrganizationsPage />} />
             <Route path="platform-requests" element={<PlatformRequestsPage />} />
             <Route path="guest-categories" element={<PlatformGuestCategoriesPage />} />

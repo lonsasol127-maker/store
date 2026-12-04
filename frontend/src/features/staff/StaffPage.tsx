@@ -3,6 +3,7 @@ import { Avatar } from '@/components/Avatar';
 import { Card } from '@/components/Card';
 import { KpiCard } from '@/components/KpiCard';
 import { PageHeader } from '@/components/PageHeader';
+import { ResetPasswordModal } from '@/components/ResetPasswordModal';
 import { FormAlert } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { PageError, PageLoading } from '@/components/ui/PageState';
@@ -15,7 +16,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { kpiAccentFor } from '@/lib/kpiTints';
-import { Download, IndianRupee, Pencil, ShieldCheck, Sparkles, Star, Trash2, TrendingUp, Users } from 'lucide-react';
+import { Download, IndianRupee, KeyRound, Pencil, ShieldCheck, Sparkles, Star, Trash2, TrendingUp, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as XLSX from 'xlsx';
@@ -30,6 +31,8 @@ type StaffRow = {
   rating: number | null;
   shift: string | null;
   attendance: string | null;
+  passwordResetRequestedAt?: string | null;
+  passwordResetNote?: string | null;
   revenue: number;
   services?: number;
   base?: number;
@@ -58,6 +61,7 @@ export function StaffPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [q, setQ] = useState('');
   const [editTarget, setEditTarget] = useState<StaffRow | null>(null);
+  const [resetTarget, setResetTarget] = useState<StaffRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StaffRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -227,6 +231,30 @@ export function StaffPage() {
         />
       </div>
 
+      {canManage && allStaff.some((s) => s.passwordResetRequestedAt) ? (
+        <div className="alert-hot flex items-center gap-4 view-enter">
+          <div
+            className="w-11 h-11 rounded-2xl grid place-items-center shrink-0"
+            style={{ background: 'rgba(255, 255, 255, 0.18)' }}
+          >
+            <KeyRound size={20} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-[15.5px]">
+              {allStaff.filter((s) => s.passwordResetRequestedAt).length} password reset request
+              {allStaff.filter((s) => s.passwordResetRequestedAt).length === 1 ? '' : 's'}
+            </div>
+            <div className="text-[12.5px] text-white/80 truncate mt-0.5">
+              {allStaff
+                .filter((s) => s.passwordResetRequestedAt)
+                .map((s) => s.name)
+                .join(' · ')}{' '}
+              — click the key icon on their card to set a temporary password.
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_390px] gap-5 items-start">
         <section className="min-w-0">
           <Card padding={false} className="staff-team-panel overflow-hidden">
@@ -284,6 +312,9 @@ export function StaffPage() {
                                   {s.attendance}
                                 </span>
                               ) : null}
+                              {s.passwordResetRequestedAt ? (
+                                <span className="chip st-noshow text-[10.5px]">Reset requested</span>
+                              ) : null}
                             </div>
                             <p className="text-[12px] text-muted mt-1">
                               {[
@@ -295,6 +326,17 @@ export function StaffPage() {
                           <div className="staff-card-pay text-right shrink-0 flex flex-col items-end gap-2">
                             {canManage && isEditableMember(s.memberRole) ? (
                               <div className="tbl-actions">
+                                {!(role === 'manager' && String(s.memberRole ?? '').toUpperCase() === 'MANAGER') ? (
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    title="Reset password"
+                                    aria-label={`Reset password for ${s.name}`}
+                                    onClick={() => setResetTarget(s)}
+                                  >
+                                    <KeyRound size={15} />
+                                  </button>
+                                ) : null}
                                 <button
                                   type="button"
                                   className="icon-btn"
@@ -455,6 +497,31 @@ export function StaffPage() {
           ) : null}
         </aside>
       </div>
+
+      <ResetPasswordModal
+        open={!!resetTarget && canManage}
+        targetName={resetTarget?.name ?? ''}
+        targetEmail={resetTarget?.email}
+        subtitle={
+          resetTarget?.passwordResetNote
+            ? `Staff note: “${resetTarget.passwordResetNote}”`
+            : undefined
+        }
+        onClose={() => setResetTarget(null)}
+        onConfirm={async (password) => {
+          if (!resetTarget) return;
+          const res = await apiFetch(`/staff/members/${resetTarget.id}/reset-password`, {
+            method: 'POST',
+            body: JSON.stringify({ password }),
+          });
+          if (!res.ok) {
+            const j = await res.json().catch(() => ({}));
+            throw new Error(j?.error?.message ?? `HTTP ${res.status}`);
+          }
+          invalidateApiCache();
+          setReloadKey((k) => k + 1);
+        }}
+      />
 
       <Modal open={!!editTarget && canManage} onClose={() => setEditTarget(null)} title="Edit staff member" size="sm">
         {editTarget ? (

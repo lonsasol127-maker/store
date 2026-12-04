@@ -8,6 +8,7 @@ import {
   ClipboardList,
   ImageIcon,
   Inbox,
+  KeyRound,
   LogOut,
   Menu,
   ShieldCheck,
@@ -34,6 +35,7 @@ const navGroups = [
     group: 'Approvals',
     items: [
       { to: '/platform/access-requests', label: 'New org requests', icon: Inbox },
+      { to: '/platform/password-resets', label: 'Password resets', icon: KeyRound },
       { to: '/platform/platform-requests', label: 'Platform requests', icon: ClipboardList },
     ],
   },

@@ -9,6 +9,7 @@ import * as guestReviewService from '../services/guestReviewService.js';
 import { findOrganizationByIdOrSlug } from '../models/tenantModel.js';
 import * as crmModel from '../models/crmModel.js';
 import * as accessRequestService from '../services/accessRequestService.js';
+import * as passwordResetService from '../services/passwordResetService.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 import { resolveGuestBrandingForApp, DEFAULT_GUEST_APP_SEAL } from '../lib/orgBranding.js';
@@ -41,6 +42,15 @@ publicApp.post(
   asyncHandler(async (req, res) => {
     const payload = await accessRequestService.submitAccessRequest(req.body ?? {});
     res.status(201).json(payload);
+  }),
+);
+
+publicApp.post(
+  `${API_PREFIX}/public/forgot-password`,
+  asyncHandler(async (req, res) => {
+    const ip = req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() || req.ip;
+    const payload = await passwordResetService.submitForgotPasswordRequest(req.body ?? {}, { ip });
+    res.json(payload);
   }),
 );
 

@@ -26,7 +26,7 @@ export async function listByStatus(status = 'PENDING') {
   }
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []).map(mapRow);
+  return (data ?? []).filter((r) => r.payload?.kind !== 'PASSWORD_RESET').map(mapRow);
 }
 
 export async function listForOrg(orgId) {
@@ -37,7 +37,7 @@ export async function listForOrg(orgId) {
     .order('created_at', { ascending: false });
 
   if (error) throw error;
-  return (data ?? []).map(mapRow);
+  return (data ?? []).filter((r) => r.payload?.kind !== 'PASSWORD_RESET').map(mapRow);
 }
 
 export async function createRequest({

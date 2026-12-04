@@ -3,6 +3,7 @@ import { getOrgWhatsAppRuntime, isOrgWhatsAppConfigured } from '../config/whatsa
 import { toWhatsAppE164 } from '../lib/phoneE164.js';
 import * as whatsappCloudClient from '../lib/whatsappCloudClient.js';
 import * as whatsappInboxModel from '../models/whatsappInboxModel.js';
+import * as whatsappMessageModel from '../models/whatsappMessageModel.js';
 
 export async function getInboxSummary(orgId) {
   const ready = await whatsappInboxModel.inboxTableReady();
@@ -15,9 +16,11 @@ export async function getInboxSummary(orgId) {
 export async function getInboxSnapshot(orgId) {
   const ready = await whatsappInboxModel.inboxTableReady();
   const configured = await isOrgWhatsAppConfigured(orgId);
+  const cfg = await getOrgWhatsAppRuntime(orgId);
   if (!ready) {
     return {
       mode: configured ? 'live' : 'setup',
+      dryRun: cfg.dryRun,
       migrationRequired: true,
       threads: [],
       unreadTotal: 0,
@@ -32,9 +35,34 @@ export async function getInboxSnapshot(orgId) {
     })),
   );
 
+  const providerIds = [];
+  for (const t of withMessages) {
+    for (const m of t.messages) {
+      if (m.direction === 'outbound' && m.providerMessageId) {
+        providerIds.push(m.providerMessageId);
+      }
+    }
+  }
+  const statusMap = await whatsappMessageModel.listStatusMapByProviderIds(orgId, providerIds);
+  for (const t of withMessages) {
+    t.messages = t.messages.map((m) => {
+      const logMeta = m.providerMessageId ? statusMap.get(m.providerMessageId) : null;
+      return {
+        id: m.id,
+        direction: m.direction,
+        type: m.type,
+        body: m.body,
+        timestamp: m.timestamp,
+        status: logMeta?.status || m.status,
+        ...(logMeta?.errorMessage ? { errorMessage: logMeta.errorMessage } : {}),
+      };
+    });
+  }
+
   const unreadTotal = withMessages.reduce((s, t) => s + (t.unreadCount || 0), 0);
   return {
     mode: configured ? 'live' : 'setup',
+    dryRun: cfg.dryRun,
     migrationRequired: false,
     threads: withMessages,
     unreadTotal,

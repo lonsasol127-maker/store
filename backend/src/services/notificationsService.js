@@ -94,6 +94,23 @@ export async function getNotifications(
 
   const items = [];
 
+  if (!isStaff) {
+    for (const s of staffRows) {
+      if (s.stats?.passwordReset?.pending) {
+        const staffName = s.profile?.full_name ?? s.profile?.email ?? 'Staff member';
+        items.push({
+          id: `pwd-reset-${s.id}`,
+          type: 'password_reset',
+          title: 'Password reset requested',
+          body: `${staffName} asked for a temporary password`,
+          meta: s.stats.passwordReset.note || undefined,
+          to: '/staff',
+          severity: 'urgent',
+        });
+      }
+    }
+  }
+
   if (allowInventoryAlerts && inventory) {
     for (const p of inventory.lowStock.slice(0, 6)) {
       items.push({

@@ -214,11 +214,16 @@ function inspectTemplateComponents(tpl) {
   const body = comps.find((c) => String(c.type ?? '').toUpperCase() === 'BODY');
   const headerFormat = header ? String(header.format ?? 'TEXT').toUpperCase() : 'NONE';
   const varIndices = extractTemplateVarIndices(body?.text ?? '');
+  const headerVarIndices =
+    headerFormat === 'TEXT' ? extractTemplateVarIndices(header?.text ?? '') : [];
   return {
     bodyParamCount: varIndices.length,
     headerFormat,
+    headerParamCount: headerVarIndices.length,
     language: tpl?.language || null,
     bodyText: body?.text ?? '',
+    metaStatus: tpl?.status ? String(tpl.status).toUpperCase() : null,
+    rejectedReason: tpl?.rejected_reason || null,
   };
 }
 
@@ -239,15 +244,21 @@ async function resolveTemplateShape(cfg, templateName, category) {
     return {
       bodyParamCount: extractTemplateVarIndices(fallback.body).length,
       headerFormat: 'NONE',
+      headerParamCount: 0,
       language: null,
       bodyText: fallback.body,
+      metaStatus: null,
+      rejectedReason: null,
     };
   }
   return {
-    bodyParamCount: category === 'MARKETING' ? 2 : 5,
+    bodyParamCount: templateName === 'hello_world' ? 0 : category === 'MARKETING' ? 2 : 5,
     headerFormat: 'NONE',
+    headerParamCount: 0,
     language: null,
     bodyText: '',
+    metaStatus: null,
+    rejectedReason: null,
   };
 }
 
@@ -464,8 +475,20 @@ export async function broadcastTemplate(orgId, payload) {
   const headerImageUrl = String(payload?.headerImageUrl ?? '').trim() || undefined;
 
   const { salonName, guestUrl } = await orgContextStrings(orgId);
-  const shape = mode === 'template' ? await resolveTemplateShape(cfg, templateName, category) : { bodyParamCount: 0, headerFormat: 'NONE', language: null, bodyText: '' };
+  const shape =
+    mode === 'template'
+      ? await resolveTemplateShape(cfg, templateName, category)
+      : { bodyParamCount: 0, headerFormat: 'NONE', headerParamCount: 0, language: null, bodyText: '', metaStatus: null, rejectedReason: null };
   const language = payload?.language || shape.language || cfg.defaultLanguage;
+
+  if (mode === 'template' && !cfg.dryRun && shape.metaStatus && shape.metaStatus !== 'APPROVED') {
+    const reason = shape.rejectedReason ? ` (${shape.rejectedReason})` : '';
+    const err = new Error(
+      `Template "${templateName}" is ${shape.metaStatus} on Meta${reason}. Select an APPROVED template to send.`,
+    );
+    err.status = 400;
+    throw err;
+  }
 
   if (mode === 'template' && shape.headerFormat === 'IMAGE' && !headerImageUrl) {
     const err = new Error(`Template "${templateName}" has an IMAGE header in Meta. Attach a photo or paste a banner image URL to send.`);
@@ -560,15 +583,23 @@ export async function broadcastTemplate(orgId, payload) {
           headerImageUrl,
         });
       } else {
+        const rawOffer = it.offer || payload?.offerText;
+        const cleanOffer = rawOffer
+          ? personaliseCustomText(rawOffer, it.name || 'Guest', salonName, guestUrl)
+          : '';
         const bodyParams = it.bodyParams?.length
           ? it.bodyParams
           : fitBodyParams({
               bodyParamCount: shape.bodyParamCount,
               customerName: it.name,
-              offerText: it.offer || payload?.offerText,
+              offerText: cleanOffer,
               salonName,
               guestUrl,
             });
+        const headerParams =
+          shape.headerFormat === 'TEXT' && shape.headerParamCount > 0
+            ? Array.from({ length: shape.headerParamCount }, (_, idx) => (idx === 0 ? salonName : it.name || 'Guest'))
+            : undefined;
         await sendOneTemplate(orgId, {
           to: it.phone,
           name: it.name,
@@ -576,6 +607,7 @@ export async function broadcastTemplate(orgId, payload) {
           category,
           language,
           bodyParams,
+          headerParams,
           headerImageUrl,
           renderedBody: renderTemplateInboxBody(templateName, bodyParams, shape.bodyText),
           campaignId: campaign.id,
@@ -600,16 +632,19 @@ export async function broadcastTemplate(orgId, payload) {
 
 export async function sendTestMessage(
   orgId,
-  { phone, mode = 'template', templateName, category, language, bodyParams, headerImageUrl, offerText } = {},
+  { phone, customerName, name: altName, mode = 'template', templateName, category, language, bodyParams, headerImageUrl, offerText } = {},
 ) {
   const cfg = await getOrgWhatsAppRuntime(orgId);
   const { salonName, guestUrl } = await orgContextStrings(orgId);
+  const rawContactName = String(customerName ?? altName ?? '').trim();
+  const displayName = rawContactName || 'Test Guest';
+  const logName = rawContactName || 'Test';
 
   if (mode === 'custom') {
-    const msg = personaliseCustomText(offerText, 'Test Guest', salonName, guestUrl);
+    const msg = personaliseCustomText(offerText, displayName, salonName, guestUrl);
     return sendOneCustomInboxMessage(orgId, {
       to: phone,
-      name: 'Test Guest',
+      name: displayName,
       message: msg,
       headerImageUrl: String(headerImageUrl ?? '').trim() || undefined,
     });
@@ -622,29 +657,46 @@ export async function sendTestMessage(
 
   const shape = await resolveTemplateShape(cfg, name, resolvedCategory);
 
-  if (shape.headerFormat === 'IMAGE' && !String(headerImageUrl ?? '').trim()) {
-    const err = new Error(`Template "${name}" has an IMAGE header in Meta. Attach a photo or paste a banner image URL to send a test.`);
+  if (!cfg.dryRun && shape.metaStatus && shape.metaStatus !== 'APPROVED') {
+    const reason = shape.rejectedReason ? ` (${shape.rejectedReason})` : '';
+    const err = new Error(
+      `Template "${name}" is ${shape.metaStatus} on Meta${reason}. Select an APPROVED template to send.`,
+    );
     err.status = 400;
     throw err;
   }
 
+  if (shape.headerFormat === 'IMAGE' && !String(headerImageUrl ?? '').trim()) {
+    const err = new Error(`Template "${name}" has an IMAGE header in Meta. Attach a photo or paste a banner image URL to send.`);
+    err.status = 400;
+    throw err;
+  }
+
+  const cleanOffer = offerText
+    ? personaliseCustomText(offerText, displayName, salonName, guestUrl)
+    : '';
   const params = bodyParams?.length
     ? bodyParams
     : fitBodyParams({
         bodyParamCount: shape.bodyParamCount,
-        customerName: 'Test Guest',
-        offerText,
+        customerName: displayName,
+        offerText: cleanOffer,
         salonName,
         guestUrl,
       });
+  const headerParams =
+    shape.headerFormat === 'TEXT' && shape.headerParamCount > 0
+      ? Array.from({ length: shape.headerParamCount }, (_, idx) => (idx === 0 ? salonName : displayName))
+      : undefined;
 
   return sendOneTemplate(orgId, {
     to: phone,
-    name: 'Test',
+    name: logName,
     templateName: name,
     category: resolvedCategory,
     language: language || shape.language || cfg.defaultLanguage,
     bodyParams: params,
+    headerParams,
     headerImageUrl: String(headerImageUrl ?? '').trim() || undefined,
     renderedBody: renderTemplateInboxBody(name, params, shape.bodyText),
   });
@@ -1009,6 +1061,18 @@ export async function registerOrgWhatsAppPhone(orgId, body) {
   };
 }
 
+function formatWebhookError(st) {
+  const errs = Array.isArray(st?.errors) ? st.errors : [];
+  if (!errs.length) return null;
+  const first = errs[0];
+  const code = first?.code ? `Meta #${first.code}` : '';
+  const title = first?.title || first?.message || '';
+  const details = first?.error_data?.details || '';
+  const head = [code, title].filter(Boolean).join(': ');
+  if (details && details !== title) return head ? `${head} — ${details}` : details;
+  return head || 'Meta delivery failed';
+}
+
 export async function handleWebhookStatusUpdate(body) {
   const { handleInboundWebhook } = await import('./whatsappInboxService.js');
   const { updateMessageStatusByProviderId } = await import('../models/whatsappInboxModel.js');
@@ -1026,10 +1090,20 @@ export async function handleWebhookStatusUpdate(body) {
       for (const st of statuses) {
         const id = st.id;
         const status = mapDeliveryStatus(st.status);
-        const row = await whatsappMessageModel.updateMessageLogByProviderId(id, {
+        const webhookErr = formatWebhookError(st);
+        if (status === 'FAILED') {
+          console.warn('[whatsapp-webhook] outbound delivery failed:', id, webhookErr ?? st.errors);
+        }
+        const patch = {
           status,
           payload: { webhook: st },
-        });
+          ...(status === 'FAILED'
+            ? { error_message: webhookErr || 'Meta delivery failed (check payment method, phone registration, or recipient WhatsApp)' }
+            : status !== 'QUEUED'
+              ? { error_message: null }
+              : {}),
+        };
+        const row = await whatsappMessageModel.updateMessageLogByProviderId(id, patch);
         await updateMessageStatusByProviderId(id, status.toLowerCase()).catch(() => {});
         if (row) updated += 1;
       }

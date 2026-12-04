@@ -3,7 +3,7 @@ import { fmtTime } from '@/lib/format';
 import { useTenant } from '@/context/TenantContext';
 import { NEW_BOOKING_EVENT } from '@/layout/LiveBookingToaster';
 import { hasPermission, homeRouteForRole } from '@lon-crm/shared';
-import { Bell, Calendar, Package, UserRoundPlus } from 'lucide-react';
+import { Bell, Calendar, KeyRound, Package, UserRoundPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -27,6 +27,7 @@ type NotifData = {
 const LAST_SEEN_KEY = 'lonsa_notif_seen_count';
 
 function iconFor(type: string) {
+  if (type === 'password_reset') return KeyRound;
   if (type === 'low_stock') return Package;
   if (type === 'appointment') return Calendar;
   if (type === 'customers') return UserRoundPlus;

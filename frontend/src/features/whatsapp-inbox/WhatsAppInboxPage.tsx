@@ -17,6 +17,12 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import type { TemplatesApiResponse } from '@/features/marketing/WhatsAppTemplateManager';
+import {
+  buildInboxTemplateOptions,
+  pickDefaultInboxTemplate,
+  type SelectableMetaTemplate,
+} from './waInboxTemplateUtils';
 import { WA_QUICK_TEMPLATES } from './waInboxTypes';
 import { syncInboxUnread, waTimeAgo, waWindowOpen } from './waInboxStorage';
 import type { WaInboxThread } from './waInboxTypes';
@@ -39,7 +45,12 @@ export function WhatsAppInboxPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [draft, setDraft] = useState('');
   const [metaLive, setMetaLive] = useState(false);
+  const [dryRunMode, setDryRunMode] = useState(false);
   const [migrationRequired, setMigrationRequired] = useState(false);
+  const [tplData, setTplData] = useState<TemplatesApiResponse | null>(null);
+  const [tplLoading, setTplLoading] = useState(false);
+  const [selectedTplName, setSelectedTplName] = useState('');
+  const [tplHeaderImageUrl, setTplHeaderImageUrl] = useState('');
   const [showNewChat, setShowNewChat] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [showMetaSetup, setShowMetaSetup] = useState(false);
@@ -57,6 +68,7 @@ export function WhatsAppInboxPage() {
     const json = await res.json();
     setMigrationRequired(Boolean(json.migrationRequired));
     setMetaLive(json.mode === 'live');
+    setDryRunMode(Boolean(json.dryRun));
     const list = (json.threads ?? []) as WaInboxThread[];
     setThreads(list);
     syncInboxUnread(list);
@@ -66,11 +78,48 @@ export function WhatsAppInboxPage() {
     });
   }, []);
 
+  const loadTemplates = useCallback(async () => {
+    setTplLoading(true);
+    try {
+      const res = await apiFetch('/whatsapp/templates');
+      if (res.ok) {
+        const json = (await res.json()) as TemplatesApiResponse;
+        setTplData(json);
+      }
+    } finally {
+      setTplLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     setThreads([]);
     setActiveId('');
+    setTplData(null);
     void loadFromApi();
-  }, [orgKey, loadFromApi]);
+    void loadTemplates();
+  }, [orgKey, loadFromApi, loadTemplates]);
+
+  const templateOptions = useMemo(() => buildInboxTemplateOptions(tplData), [tplData]);
+  const approvedTemplates = useMemo(
+    () => templateOptions.filter((t) => t.isApproved),
+    [templateOptions],
+  );
+  const defaultTemplate = useMemo(
+    () => pickDefaultInboxTemplate(templateOptions, tplData?.assigned),
+    [templateOptions, tplData?.assigned],
+  );
+
+  useEffect(() => {
+    if (!approvedTemplates.length) return;
+    if (!approvedTemplates.some((t) => t.name === selectedTplName)) {
+      setSelectedTplName(defaultTemplate?.name ?? approvedTemplates[0].name);
+    }
+  }, [approvedTemplates, selectedTplName, defaultTemplate]);
+
+  const activeThreadTemplate = useMemo(
+    () => approvedTemplates.find((t) => t.name === selectedTplName) ?? defaultTemplate ?? approvedTemplates[0] ?? null,
+    [approvedTemplates, selectedTplName, defaultTemplate],
+  );
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -129,7 +178,7 @@ export function WhatsAppInboxPage() {
     await loadFromApi();
   }
 
-  async function sendApprovedTemplateInThread(templateName: string, category: 'UTILITY' | 'MARKETING') {
+  async function sendApprovedTemplateInThread(tpl: SelectableMetaTemplate) {
     if (!active || !inboxReady) return;
     setTplBusy(true);
     setSetupHint(null);
@@ -139,15 +188,20 @@ export function WhatsAppInboxPage() {
         body: JSON.stringify({
           phone: active.waId,
           customerName: active.contactName,
-          templateName,
-          category,
+          templateName: tpl.name,
+          category: tpl.category,
+          language: tpl.language,
           offerText: draft.trim() || undefined,
+          headerImageUrl: tpl.needsImageHeader ? tplHeaderImageUrl.trim() || undefined : undefined,
         }),
       });
+      const json = (await res.json().catch(() => ({}))) as { dryRun?: boolean; error?: { message?: string } };
       if (!res.ok) {
-        const errJson = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-        setSetupHint(errJson?.error?.message ?? 'Template send failed.');
+        setSetupHint(json?.error?.message ?? 'Template send failed.');
         return;
+      }
+      if (json.dryRun) {
+        setSetupHint('Dry-run mode is active — template logged in LonSa only, NOT sent to WhatsApp.');
       }
       setDraft('');
       await loadFromApi();
@@ -202,23 +256,29 @@ export function WhatsAppInboxPage() {
                 customerName: contactName,
                 templateName: payload.templateName || 'appointment_reminder',
                 category: payload.category || 'UTILITY',
+                language: payload.language,
                 offerText: text || undefined,
+                headerImageUrl: payload.headerImageUrl,
               }),
             })
           : await apiFetch('/whatsapp/inbox/new', {
               method: 'POST',
               body: JSON.stringify({ phone: waId, name: contactName, message: text }),
             });
+      const json = (await res.json().catch(() => ({}))) as { dryRun?: boolean; error?: { message?: string } };
       if (!res.ok) {
-        const errJson = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-        const msg = errJson?.error?.message ?? 'Could not send. Complete WhatsApp setup first.';
+        const msg = json?.error?.message ?? 'Could not send. Complete WhatsApp setup first.';
         setNewChatError(msg);
         setSetupHint(msg);
         return;
       }
       setShowNewChat(false);
       setActiveId(waId);
-      setSetupHint(null);
+      setSetupHint(
+        json.dryRun
+          ? 'Dry-run mode is active — message logged in LonSa only, NOT sent to WhatsApp.'
+          : null,
+      );
       await loadFromApi();
     } finally {
       setNewChatBusy(false);
@@ -258,7 +318,14 @@ export function WhatsAppInboxPage() {
             <span className={`chip-status ${metaLive ? '' : '!bg-amber-50 !text-amber-800'}`}>
               {metaLive ? 'WhatsApp on' : 'Setup required'}
             </span>
-            <button type="button" className="btn-ghost !h-9 text-sm gap-1" onClick={() => void loadFromApi()}>
+            <button
+              type="button"
+              className="btn-ghost !h-9 text-sm gap-1"
+              onClick={() => {
+                void loadFromApi();
+                void loadTemplates();
+              }}
+            >
               <RefreshCw size={15} />
               Refresh
             </button>
@@ -281,6 +348,11 @@ export function WhatsAppInboxPage() {
       {migrationRequired ? (
         <p className="text-[12.5px] text-hot mb-3">
           WhatsApp inbox is being enabled for your account. Try again later or contact support.
+        </p>
+      ) : null}
+      {dryRunMode ? (
+        <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-3">
+          WhatsApp is currently in <strong>dry-run / setup mode</strong> — outbound messages are logged inside LonSa CRM only and will not reach phones until live Meta credentials are active and <code>WHATSAPP_DRY_RUN</code> is off.
         </p>
       ) : null}
       {setupHint ? <p className="text-[12.5px] text-hot mb-3">{setupHint}</p> : null}
@@ -317,8 +389,14 @@ export function WhatsAppInboxPage() {
           canSend={inboxReady}
           metaLive={metaLive}
           tplBusy={tplBusy}
+          tplLoading={tplLoading}
+          approvedTemplates={approvedTemplates}
+          selectedTemplate={activeThreadTemplate}
+          onSelectTemplate={setSelectedTplName}
+          tplHeaderImageUrl={tplHeaderImageUrl}
+          onChangeTplHeaderImageUrl={setTplHeaderImageUrl}
           onSend={() => void sendReply()}
-          onSendTemplate={(name, cat) => void sendApprovedTemplateInThread(name, cat)}
+          onSendTemplate={(tpl) => void sendApprovedTemplateInThread(tpl)}
           onQuick={applyQuickTemplate}
           onResolve={toggleResolve}
           onMarkUnread={markUnread}
@@ -339,13 +417,19 @@ export function WhatsAppInboxPage() {
           orgName={orgName ?? 'Salon'}
           salonLabel={branchLabel}
           onClose={() => setShowMetaSetup(false)}
-          onSaved={() => void loadFromApi()}
+          onSaved={() => {
+            void loadFromApi();
+            void loadTemplates();
+          }}
         />
       ) : null}
 
       {showNewChat ? (
         <WhatsAppNewChatModal
           salonName={salon}
+          orgSlug={orgKey}
+          templatesData={tplData}
+          templatesLoading={tplLoading}
           busy={newChatBusy}
           error={newChatError}
           onClose={() => {
@@ -494,6 +578,12 @@ function ChatCenterPanel({
   canSend,
   metaLive,
   tplBusy,
+  tplLoading,
+  approvedTemplates,
+  selectedTemplate,
+  onSelectTemplate,
+  tplHeaderImageUrl,
+  onChangeTplHeaderImageUrl,
   onSend,
   onSendTemplate,
   onQuick,
@@ -508,8 +598,14 @@ function ChatCenterPanel({
   canSend: boolean;
   metaLive: boolean;
   tplBusy: boolean;
+  tplLoading: boolean;
+  approvedTemplates: SelectableMetaTemplate[];
+  selectedTemplate: SelectableMetaTemplate | null;
+  onSelectTemplate: (name: string) => void;
+  tplHeaderImageUrl: string;
+  onChangeTplHeaderImageUrl: (url: string) => void;
   onSend: () => void;
-  onSendTemplate: (name: string, category: 'UTILITY' | 'MARKETING') => void;
+  onSendTemplate: (tpl: SelectableMetaTemplate) => void;
   onQuick: (id: string) => void;
   onResolve: () => void;
   onMarkUnread: () => void;
@@ -539,6 +635,12 @@ function ChatCenterPanel({
         canSend={canSend}
         metaLive={metaLive}
         tplBusy={tplBusy}
+        tplLoading={tplLoading}
+        approvedTemplates={approvedTemplates}
+        selectedTemplate={selectedTemplate}
+        onSelectTemplate={onSelectTemplate}
+        tplHeaderImageUrl={tplHeaderImageUrl}
+        onChangeTplHeaderImageUrl={onChangeTplHeaderImageUrl}
         onSend={onSend}
         onSendTemplate={onSendTemplate}
         onQuick={onQuick}
@@ -603,14 +705,33 @@ function MessageList({
               <div className="text-[10px] font-bold uppercase tracking-wider text-sky2 mb-1">Meta template</div>
             ) : null}
             <div className="leading-relaxed whitespace-pre-wrap">{m.body}</div>
-            <div className="text-[10px] text-muted text-right mt-1">
-              {new Date(m.timestamp).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+            <div className="text-[10px] text-muted text-right mt-1 flex items-center justify-end gap-1.5">
+              <span>
+                {new Date(m.timestamp).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+              </span>
               {m.direction === 'outbound' && m.status === 'read' ? (
-                <span className="text-sky2 font-bold ml-1">✓✓</span>
+                <span className="text-sky2 font-bold" title="Read on WhatsApp">
+                  ✓✓
+                </span>
               ) : m.direction === 'outbound' && m.status === 'delivered' ? (
-                <span className="text-muted font-bold ml-1">✓✓</span>
+                <span className="text-muted font-bold" title="Delivered to phone">
+                  ✓✓
+                </span>
+              ) : m.direction === 'outbound' && m.status === 'failed' ? (
+                <span className="text-red-600 font-bold" title={m.errorMessage || 'Meta delivery failed'}>
+                  Failed
+                </span>
+              ) : m.direction === 'outbound' ? (
+                <span className="text-muted" title="Accepted by Meta; awaiting handset delivery">
+                  ✓
+                </span>
               ) : null}
             </div>
+            {m.direction === 'outbound' && m.status === 'failed' && m.errorMessage ? (
+              <div className="mt-1.5 rounded-lg bg-red-50 border border-red-200 px-2 py-1 text-[10.5px] text-red-700 leading-snug">
+                {m.errorMessage}
+              </div>
+            ) : null}
           </div>
         </div>
       ))}
@@ -625,6 +746,12 @@ function ChatComposer({
   canSend,
   metaLive,
   tplBusy,
+  tplLoading,
+  approvedTemplates,
+  selectedTemplate,
+  onSelectTemplate,
+  tplHeaderImageUrl,
+  onChangeTplHeaderImageUrl,
   onSend,
   onSendTemplate,
   onQuick,
@@ -635,35 +762,88 @@ function ChatComposer({
   canSend: boolean;
   metaLive: boolean;
   tplBusy: boolean;
+  tplLoading: boolean;
+  approvedTemplates: SelectableMetaTemplate[];
+  selectedTemplate: SelectableMetaTemplate | null;
+  onSelectTemplate: (name: string) => void;
+  tplHeaderImageUrl: string;
+  onChangeTplHeaderImageUrl: (url: string) => void;
   onSend: () => void;
-  onSendTemplate: (name: string, category: 'UTILITY' | 'MARKETING') => void;
+  onSendTemplate: (tpl: SelectableMetaTemplate) => void;
   onQuick: (id: string) => void;
 }) {
+  const canSendFreeForm = canSend && winOpen;
+  const quickPicks = approvedTemplates.slice(0, 3);
+
   return (
     <div className="p-3.5 border-t border-line bg-bg-glass shrink-0 space-y-2.5">
       {!winOpen && canSend ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-950/20 dark:border-amber-900/40 px-3 py-2 text-[11.5px]">
-          <span className="text-amber-900 dark:text-amber-200 font-medium">
-            24h window closed — send an approved Meta template to reopen chat:
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              className="btn-ghost !h-7 !px-2.5 text-[11px]"
-              disabled={tplBusy}
-              onClick={() => onSendTemplate('appointment_reminder', 'UTILITY')}
-            >
-              {tplBusy ? 'Sending…' : 'Send reminder template'}
-            </button>
-            <button
-              type="button"
-              className="btn-ghost !h-7 !px-2.5 text-[11px]"
-              disabled={tplBusy}
-              onClick={() => onSendTemplate('hello_world', 'UTILITY')}
-            >
-              hello_world
-            </button>
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-950/20 dark:border-amber-900/40 px-3 py-2.5 text-[11.5px] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-amber-900 dark:text-amber-200 font-medium">
+              24h window closed — send an approved Meta template to reopen chat:
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {approvedTemplates.length ? (
+                <>
+                  <select
+                    className="inp !h-7 !py-0 !px-2 font-mono text-[11px] min-w-[190px]"
+                    value={selectedTemplate?.name ?? ''}
+                    disabled={tplBusy || tplLoading}
+                    onChange={(e) => onSelectTemplate(e.target.value)}
+                  >
+                    {approvedTemplates.map((tpl) => (
+                      <option key={tpl.name} value={tpl.name}>
+                        {tpl.name} ({tpl.category})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn-primary !h-7 !px-2.5 text-[11px]"
+                    disabled={
+                      tplBusy ||
+                      !selectedTemplate ||
+                      (selectedTemplate.needsImageHeader && !tplHeaderImageUrl.trim())
+                    }
+                    onClick={() => selectedTemplate && onSendTemplate(selectedTemplate)}
+                  >
+                    {tplBusy ? 'Sending…' : 'Send template'}
+                  </button>
+                </>
+              ) : (
+                <span className="text-[11px] text-amber-800">
+                  {tplLoading ? 'Loading Meta templates…' : 'No approved Meta templates found yet.'}
+                </span>
+              )}
+            </div>
           </div>
+
+          {quickPicks.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10.5px] text-amber-800/80">Quick send:</span>
+              {quickPicks.map((tpl) => (
+                <button
+                  key={tpl.name}
+                  type="button"
+                  className="btn-ghost !h-6 !px-2 text-[10.5px] font-mono"
+                  disabled={tplBusy || (tpl.needsImageHeader && !tplHeaderImageUrl.trim())}
+                  onClick={() => onSendTemplate(tpl)}
+                >
+                  {tpl.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {selectedTemplate?.needsImageHeader ? (
+            <input
+              className="inp !h-7 text-[11px]"
+              value={tplHeaderImageUrl}
+              onChange={(e) => onChangeTplHeaderImageUrl(e.target.value)}
+              placeholder="Banner image URL required for this template (https://…)"
+            />
+          ) : null}
         </div>
       ) : null}
 
@@ -689,19 +869,25 @@ function ChatComposer({
                 ? 'Finish WhatsApp setup — messages may not deliver yet'
                 : winOpen
                   ? 'Type a WhatsApp reply…'
-                  : '24h window closed — use template buttons above or reply after customer messages'
+                  : 'Optional offer/note for template above (24h window closed)'
           }
           value={draft}
           disabled={!canSend}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && canSend) {
+            if (e.key === 'Enter' && canSendFreeForm) {
               e.preventDefault();
               onSend();
             }
           }}
         />
-        <button type="button" className="btn-primary !h-10" disabled={!canSend} onClick={onSend}>
+        <button
+          type="button"
+          className="btn-primary !h-10"
+          disabled={!canSendFreeForm}
+          title={winOpen ? 'Send reply' : '24h window closed — use Send template above'}
+          onClick={onSend}
+        >
           <Send size={16} />
         </button>
       </div>

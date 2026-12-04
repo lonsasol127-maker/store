@@ -8,6 +8,7 @@ import { resolveBranchId } from '../lib/resolveBranch.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import * as staffMemberService from '../services/staffMemberService.js';
 import * as staffMemberUpdateService from '../services/staffMemberUpdateService.js';
+import * as passwordResetService from '../services/passwordResetService.js';
 import * as staffService from '../services/staffService.js';
 import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
@@ -65,6 +66,39 @@ staffApp.patch(
       res.json({ member });
     } catch (e) {
       res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not update staff' } });
+    }
+  }),
+);
+
+staffApp.post(
+  `${API_PREFIX}/staff/members/:memberId/reset-password`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      const result = await passwordResetService.resetStaffMemberPassword(
+        req.context,
+        req.params.memberId,
+        req.body ?? {},
+      );
+      res.json(result);
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not reset password' } });
+    }
+  }),
+);
+
+staffApp.post(
+  `${API_PREFIX}/staff/members/:memberId/dismiss-reset`,
+  requireManagerOrOwner,
+  asyncHandler(async (req, res) => {
+    try {
+      const result = await passwordResetService.dismissStaffPasswordReset(
+        req.context,
+        req.params.memberId,
+      );
+      res.json(result);
+    } catch (e) {
+      res.status(e.status ?? 500).json({ error: { message: e.message ?? 'Could not dismiss request' } });
     }
   }),
 );

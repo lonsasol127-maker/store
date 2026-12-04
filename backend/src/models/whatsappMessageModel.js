@@ -67,3 +67,31 @@ export async function listRecentMessageLogs(orgId, limit = 50) {
   }
   return data ?? [];
 }
+
+/** Look up latest delivery status & Meta error reason by provider_message_id for inbox enrichment. */
+export async function listStatusMapByProviderIds(orgId, providerIds) {
+  const ids = [...new Set((providerIds ?? []).filter(Boolean))];
+  if (!ids.length) return new Map();
+
+  const { data, error } = await sb()
+    .from('whatsapp_message_log')
+    .select('provider_message_id, status, error_message')
+    .eq('org_id', orgId)
+    .in('provider_message_id', ids.slice(0, 200));
+
+  if (error) {
+    if (isMissingTable(error)) return new Map();
+    return new Map();
+  }
+
+  const map = new Map();
+  for (const row of data ?? []) {
+    if (row.provider_message_id) {
+      map.set(row.provider_message_id, {
+        status: row.status ? String(row.status).toLowerCase() : null,
+        errorMessage: row.error_message || null,
+      });
+    }
+  }
+  return map;
+}

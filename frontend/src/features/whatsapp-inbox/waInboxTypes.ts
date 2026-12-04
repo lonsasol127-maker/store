@@ -5,6 +5,7 @@ export type WaMessage = {
   body: string;
   timestamp: number;
   status?: 'sent' | 'delivered' | 'read' | 'received' | 'failed';
+  errorMessage?: string;
 };
 
 export type WaInboxThread = {

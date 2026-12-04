@@ -8,6 +8,7 @@ import * as guestCatalogService from '../services/guestCatalogService.js';
 import * as guestCatalogModel from '../models/guestCatalogModel.js';
 import * as platformServiceSuggestionModel from '../models/platformServiceSuggestionModel.js';
 import * as guestMediaService from '../services/guestMediaService.js';
+import * as passwordResetService from '../services/passwordResetService.js';
 
 /** Superadmin only — mounted at `${API_PREFIX}/admin` (no global tenant middleware). */
 const platformAdminApp = express.Router();
@@ -317,6 +318,40 @@ platformAdminApp.post(
       reviewNote: req.body?.reviewNote,
     });
     res.json({ message: 'request rejected', request });
+  }),
+);
+
+platformAdminApp.get(
+  '/password-resets',
+  asyncHandler(async (_req, res) => {
+    const requests = await passwordResetService.listSuperadminPasswordResetRequests();
+    res.json({ requests });
+  }),
+);
+
+platformAdminApp.post(
+  '/password-resets/:id/reset',
+  asyncHandler(async (req, res) => {
+    const reviewerId = req.authUser.id;
+    const result = await passwordResetService.resolveSuperadminPasswordReset(
+      req.params.id,
+      reviewerId,
+      req.body ?? {},
+    );
+    res.json(result);
+  }),
+);
+
+platformAdminApp.post(
+  '/password-resets/:id/dismiss',
+  asyncHandler(async (req, res) => {
+    const reviewerId = req.authUser.id;
+    const result = await passwordResetService.dismissSuperadminPasswordReset(
+      req.params.id,
+      reviewerId,
+      req.body ?? {},
+    );
+    res.json(result);
   }),
 );
 

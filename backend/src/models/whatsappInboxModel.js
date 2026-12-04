@@ -38,6 +38,7 @@ function mapMessage(row) {
     body: row.body,
     timestamp: new Date(row.created_at).getTime(),
     status: row.delivery_status ?? (row.direction === 'inbound' ? 'received' : 'sent'),
+    providerMessageId: row.provider_message_id ?? undefined,
   };
 }
 
