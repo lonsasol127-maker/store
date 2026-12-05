@@ -1,5 +1,6 @@
 import { API_PREFIX, resolveApiBase } from '@lon-crm/shared';
 import { cachedGet, clearBootstrapCache, invalidateApiCache } from './apiCache';
+import { clearStaffSession, getStaffSessionToken } from './staffSessionStorage';
 import { supabase } from './supabase';
 import { clearStoredTenant, getStoredBranchId, getStoredOrgSlug } from './tenantStorage';
 
@@ -24,13 +25,15 @@ export function registerApiAccessToken(reader: () => string | null | undefined) 
   readAccessToken = reader;
 }
 
-async function resolveAccessToken(): Promise<string | null> {
+export async function resolveAccessToken(): Promise<string | null> {
   if (supabase) {
     const { data } = await supabase.auth.getSession();
     if (data.session?.access_token) return data.session.access_token;
   }
   const fromCtx = readAccessToken?.() ?? null;
   if (fromCtx) return fromCtx;
+  const staffToken = getStaffSessionToken();
+  if (staffToken) return staffToken;
   if (!supabase) return null;
   const { data: userData } = await supabase.auth.getUser();
   return userData.user ? (await supabase.auth.getSession()).data.session?.access_token ?? null : null;
@@ -58,6 +61,7 @@ async function handlePermanent401(): Promise<void> {
   try {
     clearBootstrapCache();
     clearStoredTenant();
+    clearStaffSession();
     invalidateApiCache();
     if (supabase) {
       await supabase.auth.signOut({ scope: 'local' });
@@ -116,7 +120,8 @@ export async function apiFetch(input: string, init: RequestInit = {}) {
     !publicRoute &&
     !path.includes('/auth/') &&
     !path.includes('/tenant/bootstrap') &&
-    !path.includes('/notifications');
+    !path.includes('/notifications') &&
+    !path.includes('/staff/me/');
 
   const skip401Recovery = publicRoute || skipAuth || superadminCheckRoute || !supabase;
 

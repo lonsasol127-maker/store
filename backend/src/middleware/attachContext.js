@@ -159,6 +159,51 @@ export async function attachContext(req, res, next) {
       return;
     }
 
+    if (req.staffSession) {
+      const org = await findOrganizationByIdOrSlug(req.staffSession.orgId, { includeDisconnected: true });
+      if (!org) {
+        res.status(403).json({
+          error: { code: 'NOT_A_MEMBER', message: 'Organization not found for staff session.' },
+        });
+        return;
+      }
+      if (org.disconnected) {
+        res.status(403).json({
+          error: {
+            code: 'ORG_DISCONNECTED',
+            message: org.disconnectedReason
+              ? `Workspace disconnected: ${org.disconnectedReason}`
+              : 'This salon workspace has been disconnected by platform administration.',
+          },
+        });
+        return;
+      }
+      const orgBranches = org.branches.map((b) => b.id);
+      const scoped =
+        Array.isArray(req.staffSession.branchIds) && req.staffSession.branchIds.length > 0
+          ? req.staffSession.branchIds
+          : orgBranches;
+      const branchId =
+        branchHeader && scoped.includes(branchHeader) ? branchHeader : scoped[0] ?? orgBranches[0] ?? null;
+      req.context = {
+        profileId: req.staffSession.profileId,
+        memberId: req.staffSession.memberId,
+        staffCode: req.staffSession.staffCode,
+        staffName: req.staffSession.name,
+        orgId: org.id,
+        orgSlug: org.slug,
+        orgName: org.name,
+        vertical: PRISMA_TO_VERTICAL[org.vertical] ?? 'salon',
+        role: req.staffSession.role || 'staff',
+        staffAccess: org.staffAccess ?? normalizeStaffAccess(),
+        branchId,
+        branchIds: scoped,
+        permissions: [],
+      };
+      next();
+      return;
+    }
+
     const user = req.authUser;
 
     const membership = await resolveMembershipForUser(user, orgHeader);

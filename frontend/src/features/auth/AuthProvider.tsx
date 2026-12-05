@@ -10,11 +10,18 @@ import {
 import { clearDevSession } from './devSession';
 import { registerApiAccessToken } from '@/lib/api';
 import { clearBootstrapCache, invalidateApiCache } from '@/lib/apiCache';
+import {
+  clearStaffSession,
+  getStaffSession,
+  STAFF_SESSION_CHANGED_EVENT,
+  type StaffPinSession,
+} from '@/lib/staffSessionStorage';
 import { clearStoredTenant } from '@/lib/tenantStorage';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 type AuthContextValue = {
   session: Session | null;
+  staffSession: StaffPinSession | null;
   loading: boolean;
   configured: boolean;
   isAuthenticated: boolean;
@@ -25,11 +32,22 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [staffSession, setStaffSessionState] = useState<StaffPinSession | null>(() => getStaffSession());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    registerApiAccessToken(() => session?.access_token ?? null);
-  }, [session?.access_token]);
+    const sync = () => setStaffSessionState(getStaffSession());
+    window.addEventListener(STAFF_SESSION_CHANGED_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(STAFF_SESSION_CHANGED_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    registerApiAccessToken(() => session?.access_token ?? staffSession?.token ?? null);
+  }, [session?.access_token, staffSession?.token]);
 
   useEffect(() => {
     if (isSupabaseConfigured) {
@@ -61,23 +79,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  const isAuthenticated = Boolean(session);
+  const isAuthenticated = Boolean(session) || Boolean(staffSession);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
+      staffSession,
       loading,
       configured: isSupabaseConfigured,
       isAuthenticated,
       signOut: async () => {
         clearDevSession();
+        clearStaffSession();
         clearBootstrapCache();
         clearStoredTenant();
         if (supabase) await supabase.auth.signOut();
         setSession(null);
+        setStaffSessionState(null);
       },
     }),
-    [session, loading, isAuthenticated],
+    [session, staffSession, loading, isAuthenticated],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -39,7 +39,7 @@ export async function getNotifications(
   { role = null, profileId = null, staffAccess = null } = {},
 ) {
   const access = normalizeStaffAccess(staffAccess);
-  const isStaff = role === 'team';
+  const isStaff = role === 'staff' || role === 'team';
   const appointmentsOnly = isStaff && Boolean(access.appointmentNotificationsOnly);
   const allowInventoryAlerts = !appointmentsOnly && (!isStaff || Boolean(access.inventory));
   const allowCustomerAlerts = !appointmentsOnly && (!isStaff || Boolean(access.customers));
@@ -74,6 +74,7 @@ export async function getNotifications(
 
   const recentBookings = recentRows
     .filter((r) => r.status !== 'COMPLETED' && r.status !== 'CANCELLED')
+    .filter((r) => !isStaff || !memberRow?.id || !r.staff_member_id || r.staff_member_id === memberRow.id)
     .map((row) => {
       const startSlot = startsAtToSlot(row.starts_at);
       return {

@@ -6,6 +6,7 @@ export type StaffEditValues = {
   id: string;
   name: string;
   email?: string;
+  staffCode?: string | null;
   role: string;
   color: string;
   shift: string | null;
@@ -33,6 +34,8 @@ export function EditStaffMemberForm({ actorRole, staff, onSaved, onCancel }: Pro
   const [displayColor, setDisplayColor] = useState(staff.color);
   const [shift, setShift] = useState(staff.shift ?? '');
   const [attendance, setAttendance] = useState(staff.attendance ?? '');
+  const [staffCode, setStaffCode] = useState(staff.staffCode ?? '');
+  const [pin, setPin] = useState('');
   const [accessRole, setAccessRole] = useState(mapDbRole(staff.memberRole));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +51,15 @@ export function EditStaffMemberForm({ actorRole, staff, onSaved, onCancel }: Pro
       shift: shift.trim(),
       attendance: attendance.trim(),
     };
+    if (staffCode.trim()) body.staffCode = staffCode.trim().toUpperCase();
+    if (pin.trim()) {
+      if (!/^\d{4,6}$/.test(pin.trim())) {
+        setLoading(false);
+        setError('PIN must be 4 to 6 digits');
+        return;
+      }
+      body.pin = pin.trim();
+    }
     if (isOwner) {
       body.role = accessRole === 'manager' ? 'manager' : 'team';
     }
@@ -78,6 +90,29 @@ export function EditStaffMemberForm({ actorRole, staff, onSaved, onCancel }: Pro
           <Input value={staff.email} disabled className="opacity-70" />
         </div>
       ) : null}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <Label htmlFor="edit-staff-code">Staff ID</Label>
+          <Input
+            id="edit-staff-code"
+            placeholder="e.g. PAVAN01"
+            value={staffCode}
+            onChange={(e) => setStaffCode(e.target.value.toUpperCase())}
+          />
+        </div>
+        <div>
+          <Label htmlFor="edit-staff-pin">New PIN (4–6 digits)</Label>
+          <Input
+            id="edit-staff-pin"
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="Leave blank to keep"
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          />
+        </div>
+      </div>
       <div>
         <Label htmlFor="edit-staff-job">Job title</Label>
         <Input id="edit-staff-job" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} required />

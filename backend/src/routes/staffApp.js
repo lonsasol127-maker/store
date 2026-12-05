@@ -11,6 +11,7 @@ import * as staffMemberUpdateService from '../services/staffMemberUpdateService.
 import * as passwordResetService from '../services/passwordResetService.js';
 import * as staffService from '../services/staffService.js';
 import * as staffSelfService from '../services/staffSelfService.js';
+import { subscribeOrgEvents } from '../lib/realtimeHub.js';
 import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
 const staffApp = express.Router();
@@ -19,6 +20,36 @@ staffApp.use(skipUnlessApiPrefix);
 staffApp.use(verifyToken);
 staffApp.use(requireDatabase);
 staffApp.use(attachTenantContext);
+
+staffApp.get(
+  `${API_PREFIX}/events/stream`,
+  (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+
+    const myMemberId = req.context.memberId ?? null;
+    const isStaff = req.context.role === 'staff' || req.context.role === 'team';
+
+    const unsubscribe = subscribeOrgEvents(req.context.orgId, (ev) => {
+      if (isStaff && myMemberId && ev.staffMemberId && ev.staffMemberId !== myMemberId) {
+        return;
+      }
+      res.write(`event: ${ev.type ?? 'appointment'}\ndata: ${JSON.stringify(ev)}\n\n`);
+    });
+
+    const hb = setInterval(() => {
+      res.write(': ping\n\n');
+    }, 25_000);
+
+    req.on('close', () => {
+      clearInterval(hb);
+      unsubscribe();
+    });
+  },
+);
 
 staffApp.get(
   `${API_PREFIX}/staff`,

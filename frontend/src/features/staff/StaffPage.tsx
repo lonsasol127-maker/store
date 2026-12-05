@@ -26,6 +26,7 @@ type StaffRow = {
   id: string;
   name: string;
   email?: string;
+  staffCode?: string | null;
   memberRole?: string;
   role: string;
   color: string;
@@ -344,7 +345,10 @@ export function StaffPage() {
                                     <span className="chip st-noshow text-[10px]">Reset requested</span>
                                   ) : null}
                                 </div>
-                                <div className="text-[11.5px] text-muted truncate">{s.role}</div>
+                                <div className="text-[11.5px] text-muted truncate">
+                                  {s.role}
+                                  {s.staffCode ? ` · ID: ${s.staffCode}` : ''}
+                                </div>
                               </div>
                             </div>
                           </td>

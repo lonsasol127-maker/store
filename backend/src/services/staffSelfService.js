@@ -35,6 +35,10 @@ function monthBoundsIst() {
 
 async function resolveMyStaffMember(ctx) {
   const staffRows = await crmModel.listStaffForOrg(ctx.orgId);
+  if (ctx.memberId) {
+    const byMember = staffRows.find((s) => s.id === ctx.memberId);
+    if (byMember) return byMember;
+  }
   const mine = staffRows.find((s) => s.profile_id === ctx.profileId || s.profile?.id === ctx.profileId);
   if (mine) return mine;
   return staffRows[0] ?? null;
@@ -56,19 +60,31 @@ export async function getSelfDashboard(ctx, branchId) {
   const commissionRate = Number(staff?.commission_rate ?? statsObj.commission_rate ?? 0.3);
   const monthlyGoal = Number(staff?.monthly_commission_goal ?? statsObj.monthly_commission_goal ?? 50000);
 
-  // Appointments: today + last 7 days + month completed
+  // Appointments: today + last 7 days + month completed + upcoming 7 days
   const todayBounds = istDayBounds(0);
   const weekStartBounds = istDayBounds(-6);
+  const upcomingEndBounds = istDayBounds(7);
   const queryFrom = new Date(Math.min(new Date(weekStartBounds.from).getTime(), new Date(fromIso).getTime())).toISOString();
-  const queryTo = new Date(Math.max(new Date(todayBounds.to).getTime(), new Date(toIso).getTime())).toISOString();
+  const queryTo = new Date(
+    Math.max(
+      new Date(todayBounds.to).getTime(),
+      new Date(toIso).getTime(),
+      new Date(upcomingEndBounds.to).getTime(),
+    ),
+  ).toISOString();
 
-  const allAppts = branch
-    ? (await crmModel.listAppointmentsForBranch(ctx.orgId, branch.id, { from: queryFrom, to: queryTo })) ?? []
-    : [];
+  const allAppts =
+    (await crmModel.listAppointmentsForOrg(ctx.orgId, { from: queryFrom, to: queryTo })) ?? [];
 
   const myApptsAll = staff
-    ? allAppts.filter((a) => !a.staff_member_id || a.staff_member_id === staff.id)
-    : allAppts;
+    ? allAppts.filter(
+        (a) =>
+          a.staff_member_id === staff.id ||
+          (!a.staff_member_id && (!branch || a.branch_id === branch.id)),
+      )
+    : branch
+      ? allAppts.filter((a) => a.branch_id === branch.id)
+      : allAppts;
 
   const todayStartMs = new Date(todayBounds.from).getTime();
   const todayEndMs = new Date(todayBounds.to).getTime();

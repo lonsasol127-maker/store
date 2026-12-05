@@ -6,6 +6,7 @@ import { findOrganizationByIdOrSlug } from '../models/tenantModel.js';
 import * as crmModel from '../models/crmModel.js';
 import * as customerVisitService from './customerVisitService.js';
 import * as guestCatalogService from './guestCatalogService.js';
+import { emitAppointmentEvent } from '../lib/realtimeHub.js';
 
 export async function getBookingOptions(orgSlug) {
   const payload = await guestCatalogService.getGuestMerchandising(orgSlug);
@@ -78,6 +79,21 @@ export async function createBooking({ name, phone, serviceId, slot, orgSlug, day
 
   const { queueBookingConfirmationWhatsApp } = await import('./whatsappAppointmentMessages.js');
   queueBookingConfirmationWhatsApp(org.id, row, { phoneHint: phone });
+
+  emitAppointmentEvent(org.id, {
+    action: 'created',
+    branchId,
+    staffMemberId: row.staff_member_id,
+    appointment: {
+      id: row.id,
+      stylistId: row.staff_member_id,
+      customer: row.customer_name,
+      service: serviceName,
+      start: slot,
+      price,
+      status: appointmentStatusToApi(row.status),
+    },
+  });
 
   return {
     ok: true,

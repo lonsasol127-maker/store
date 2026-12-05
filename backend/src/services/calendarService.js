@@ -9,6 +9,7 @@ import { getBranchPricingFactor } from '../lib/resolveBranch.js';
 import * as crmModel from '../models/crmModel.js';
 import * as customerVisitService from './customerVisitService.js';
 import { assertStaffSlotAvailable } from './guestSlotService.js';
+import { emitAppointmentEvent } from '../lib/realtimeHub.js';
 
 function mapStaff(row, rollup) {
   const stats = row.stats ?? {};
@@ -185,6 +186,13 @@ export async function createAppointment(orgId, branchId, body) {
     });
   }
 
+  emitAppointmentEvent(orgId, {
+    action: 'created',
+    branchId,
+    staffMemberId: created.staff_member_id,
+    appointment: mapped,
+  });
+
   return mapped;
 }
 
@@ -216,5 +224,12 @@ export async function patchAppointmentStatus(orgId, appointmentId, status) {
     });
   }
   const { factor } = await getBranchPricingFactor(orgId, updated.branch_id);
-  return mapAppointment(updated, factor);
+  const mapped = mapAppointment(updated, factor);
+  emitAppointmentEvent(orgId, {
+    action: 'updated',
+    branchId: updated.branch_id,
+    staffMemberId: updated.staff_member_id,
+    appointment: mapped,
+  });
+  return mapped;
 }

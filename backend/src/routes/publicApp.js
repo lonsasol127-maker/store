@@ -16,6 +16,8 @@ import { resolveGuestBrandingForApp, DEFAULT_GUEST_APP_SEAL } from '../lib/orgBr
 import * as platformGuestAppBrandingModel from '../models/platformGuestAppBrandingModel.js';
 import { getWhatsAppConfig } from '../config/whatsapp.js';
 import * as whatsappService from '../services/whatsappService.js';
+import { getSupabaseAdmin } from '../lib/supabase.js';
+import { signStaffToken, verifyPin } from '../lib/staffSessionToken.js';
 
 const publicApp = express.Router();
 
@@ -350,6 +352,93 @@ publicApp.get(
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.type('application/manifest+json');
     res.send(JSON.stringify(manifest));
+  }),
+);
+
+publicApp.post(
+  `${API_PREFIX}/public/staff/pin-login`,
+  asyncHandler(async (req, res) => {
+    const orgSlug = String(req.body?.orgSlug ?? '').trim();
+    const staffCode = String(req.body?.staffCode ?? '').trim().toUpperCase();
+    const pin = String(req.body?.pin ?? '').trim();
+
+    if (!orgSlug || !staffCode || !pin) {
+      res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Salon, Staff ID, and PIN are required.' },
+      });
+      return;
+    }
+
+    const org = await findOrganizationByIdOrSlug(orgSlug);
+    if (!org) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Salon not found.' } });
+      return;
+    }
+
+    const sb = getSupabaseAdmin();
+    let { data: members, error } = await sb
+      .from('org_member')
+      .select('id, profile_id, role, job_title, stats, staff_code, pin_hash, profile:profile_id(full_name)')
+      .eq('org_id', org.id);
+
+    if (error && String(error.message ?? '').includes('staff_code')) {
+      const fb = await sb
+        .from('org_member')
+        .select('id, profile_id, role, job_title, stats, profile:profile_id(full_name)')
+        .eq('org_id', org.id);
+      members = fb.data;
+      error = fb.error;
+    }
+    if (error) throw error;
+
+    const match = (members ?? []).find((m) => {
+      const code = String(m.staff_code ?? m.stats?.staff_code ?? '').trim().toUpperCase();
+      return code && code === staffCode;
+    });
+
+    const storedHash = match ? match.pin_hash ?? match.stats?.pin_hash ?? null : null;
+    if (!match || !verifyPin(pin, storedHash)) {
+      res.status(401).json({
+        error: { code: 'INVALID_CREDENTIALS', message: 'Invalid Staff ID or PIN.' },
+      });
+      return;
+    }
+
+    const { data: branchRows } = await sb
+      .from('org_member_branch')
+      .select('branch_id')
+      .eq('member_id', match.id);
+    const branchIds = (branchRows ?? []).map((b) => b.branch_id).filter(Boolean);
+
+    const name = match.profile?.full_name || staffCode;
+    const roleMap = { OWNER: 'owner', MANAGER: 'manager', RECEPTIONIST: 'staff', TEAM: 'staff' };
+    const apiRole = roleMap[String(match.role ?? 'TEAM').toUpperCase()] ?? 'staff';
+
+    const token = signStaffToken({
+      orgId: org.id,
+      orgSlug: org.slug,
+      memberId: match.id,
+      profileId: match.profile_id,
+      role: apiRole,
+      staffCode,
+      name,
+      branchIds,
+    });
+
+    res.json({
+      token,
+      staff: {
+        id: match.id,
+        profileId: match.profile_id,
+        name,
+        role: apiRole,
+        jobTitle: match.job_title ?? 'Stylist',
+        staffCode,
+        orgId: org.id,
+        orgSlug: org.slug,
+        orgName: org.name,
+      },
+    });
   }),
 );
 

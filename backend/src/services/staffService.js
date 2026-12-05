@@ -53,6 +53,7 @@ export async function getStaffPayroll(orgId, branchId) {
       id: s.id,
       name: s.profile?.full_name ?? 'Staff',
       email: s.profile?.email ?? '',
+      staffCode: stats.staff_code ?? s.staff_code ?? null,
       memberRole: s.role,
       role: s.job_title ?? 'Stylist',
       color: s.display_color ?? '#D13095',

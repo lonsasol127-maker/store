@@ -1,7 +1,8 @@
 import { useTenant } from '@/context/TenantContext';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
-import { apiFetch, invalidateApiCache } from '@/lib/api';
+import { apiFetch, getApiBaseUrl, invalidateApiCache, resolveAccessToken } from '@/lib/api';
+import { setStaffSession, type StaffPinSession } from '@/lib/staffSessionStorage';
 import { fmtTime, inr } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { hasPermission } from '@lon-crm/shared';
@@ -164,7 +165,7 @@ function statusTag(status: string) {
 export function StaffMobileAppPage() {
   const { orgSlug = 'lon-demo' } = useParams<{ orgSlug: string }>();
   const navigate = useNavigate();
-  const { session, loading: authLoading, isAuthenticated, signOut } = useAuth();
+  const { session, staffSession, loading: authLoading, isAuthenticated, signOut } = useAuth();
   const { ready: tenantReady, error: tenantError, orgName, role, staffAccess, branchId, branches } = useTenant();
   const { canInstall, installApp, isStandalone } = usePwaInstall();
 
@@ -175,7 +176,10 @@ export function StaffMobileAppPage() {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  // Login gate state
+  // Login gate state (Staff ID + PIN by default; optional Email + Password for Owner/Manager)
+  const [loginMode, setLoginMode] = useState<'pin' | 'email'>('pin');
+  const [staffCode, setStaffCode] = useState('');
+  const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
@@ -391,6 +395,57 @@ export function StaffMobileAppPage() {
     void loadLiveData();
   }, [loadLiveData]);
 
+  // Real-time SSE + focus/interval sync so newly assigned/booked appointments appear immediately
+  useEffect(() => {
+    if (!isAuthenticated || !tenantReady) return;
+    let es: EventSource | null = null;
+    let cancelled = false;
+
+    const refreshNow = () => {
+      invalidateApiCache();
+      void loadLiveData();
+    };
+
+    void resolveAccessToken().then((token) => {
+      if (cancelled || !token) return;
+      const base = getApiBaseUrl();
+      const url = `${base}/api/v1/events/stream?token=${encodeURIComponent(token)}`;
+      es = new EventSource(url);
+      es.addEventListener('appointment', (msg) => {
+        try {
+          const ev = JSON.parse((msg as MessageEvent).data) as {
+            action?: string;
+            appointment?: { customer?: string; service?: string };
+          };
+          if (ev.action === 'created' && ev.appointment?.customer) {
+            pushToast(
+              `New booking: ${ev.appointment.customer}${ev.appointment.service ? ` · ${ev.appointment.service}` : ''}`,
+              'pk',
+            );
+          }
+        } catch {
+          /* ignore */
+        }
+        refreshNow();
+      });
+    });
+
+    const poll = window.setInterval(refreshNow, 15_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshNow();
+    };
+    window.addEventListener('focus', refreshNow);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      es?.close();
+      window.clearInterval(poll);
+      window.removeEventListener('focus', refreshNow);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isAuthenticated, tenantReady, loadLiveData, pushToast]);
+
   const shiftInAt = useMemo(
     () => (selfDash?.todayAttendance?.checkedInAt ? Date.parse(selfDash.todayAttendance.checkedInAt) : null),
     [selfDash],
@@ -409,6 +464,7 @@ export function StaffMobileAppPage() {
       (session?.user?.user_metadata?.name as string | undefined);
     const fullName =
       selfDash?.profile?.name ||
+      staffSession?.staff?.name ||
       matched?.name ||
       metaName ||
       session?.user?.email?.split('@')[0] ||
@@ -493,23 +549,49 @@ export function StaffMobileAppPage() {
 
   async function handleSignIn(e: FormEvent) {
     e.preventDefault();
-    if (!supabase) {
-      setLoginError('Authentication is not configured.');
-      return;
-    }
     setLoginBusy(true);
     setLoginError(null);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    setLoginBusy(false);
-    if (error) {
-      setLoginError(error.message || 'Invalid email or password.');
-      return;
+    try {
+      if (loginMode === 'pin') {
+        const res = await apiFetch('/public/staff/pin-login', {
+          method: 'POST',
+          body: JSON.stringify({
+            orgSlug,
+            staffCode: staffCode.trim().toUpperCase(),
+            pin: pin.trim(),
+          }),
+        });
+        const body = (await res.json().catch(() => ({}))) as StaffPinSession & {
+          error?: { message?: string };
+        };
+        if (!res.ok || !body?.token) {
+          setLoginError(body?.error?.message || 'Invalid Staff ID or PIN.');
+          return;
+        }
+        setStaffSession(body);
+        invalidateApiCache();
+        setPin('');
+        pushToast(`Welcome back, ${body.staff.name}`);
+        return;
+      }
+
+      if (!supabase) {
+        setLoginError('Authentication is not configured.');
+        return;
+      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        setLoginError(error.message || 'Invalid email or password.');
+        return;
+      }
+      invalidateApiCache();
+      pushToast(`Welcome back to ${salonTitle}`);
+    } finally {
+      setLoginBusy(false);
     }
-    invalidateApiCache();
-    pushToast(`Welcome back to ${salonTitle}`);
   }
 
   async function updateApptStatus(
@@ -763,37 +845,75 @@ export function StaffMobileAppPage() {
         {!isAuthenticated ? (
           <div className="zuro-body">
             <form className="zuro-card" onSubmit={(e) => void handleSignIn(e)}>
-              <h3>Sign in with your LonSa account</h3>
+              <h3>{loginMode === 'pin' ? `Sign in to ${salonTitle}` : 'Owner / Manager sign in'}</h3>
               <p className="zuro-mute" style={{ fontSize: 12.5, marginBottom: 14 }}>
-                Use your Staff or Manager email and password. Enabled pages match your salon Settings automatically.
+                {loginMode === 'pin'
+                  ? 'Enter your Staff ID and 4–6 digit PIN from your salon manager.'
+                  : 'Sign in with your Owner or Manager email and password.'}
               </p>
               <div style={{ display: 'grid', gap: 10 }}>
-                <div>
-                  <label className="zuro-mute" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                    Email address
-                  </label>
-                  <input
-                    className="zuro-input"
-                    type="email"
-                    required
-                    placeholder="stylist@salon.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="zuro-mute" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                    Password
-                  </label>
-                  <input
-                    className="zuro-input"
-                    type="password"
-                    required
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
+                {loginMode === 'pin' ? (
+                  <>
+                    <div>
+                      <label className="zuro-mute" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                        Staff ID
+                      </label>
+                      <input
+                        className="zuro-input"
+                        type="text"
+                        required
+                        autoCapitalize="characters"
+                        placeholder="e.g. PAVAN01"
+                        value={staffCode}
+                        onChange={(e) => setStaffCode(e.target.value.toUpperCase())}
+                      />
+                    </div>
+                    <div>
+                      <label className="zuro-mute" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                        PIN
+                      </label>
+                      <input
+                        className="zuro-input"
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        placeholder="••••"
+                        value={pin}
+                        onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="zuro-mute" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                        Email address
+                      </label>
+                      <input
+                        className="zuro-input"
+                        type="email"
+                        required
+                        placeholder="owner@salon.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="zuro-mute" style={{ fontSize: 11.5, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                        Password
+                      </label>
+                      <input
+                        className="zuro-input"
+                        type="password"
+                        required
+                        placeholder="••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
                 {loginError ? (
                   <p style={{ color: '#e11d48', fontSize: 12, fontWeight: 600 }}>{loginError}</p>
                 ) : null}
@@ -801,13 +921,25 @@ export function StaffMobileAppPage() {
                   <LogIn size={17} />
                   {loginBusy ? 'Signing in…' : 'Open team app'}
                 </button>
-                <div style={{ textAlign: 'center', marginTop: 4 }}>
-                  <Link
-                    to="/forgot-password"
-                    style={{ fontSize: 12, color: 'var(--blue)', fontWeight: 600, textDecoration: 'none' }}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                  <button
+                    type="button"
+                    style={{ fontSize: 12, color: 'var(--blue)', fontWeight: 600, background: 'none', border: 0, cursor: 'pointer', padding: 0 }}
+                    onClick={() => {
+                      setLoginError(null);
+                      setLoginMode((m) => (m === 'pin' ? 'email' : 'pin'));
+                    }}
                   >
-                    Forgot password?
-                  </Link>
+                    {loginMode === 'pin' ? 'Owner / Manager? Email sign in' : 'Staff? Sign in with Staff ID & PIN'}
+                  </button>
+                  {loginMode === 'email' ? (
+                    <Link
+                      to="/forgot-password"
+                      style={{ fontSize: 12, color: 'var(--blue)', fontWeight: 600, textDecoration: 'none' }}
+                    >
+                      Forgot password?
+                    </Link>
+                  ) : null}
                 </div>
               </div>
             </form>

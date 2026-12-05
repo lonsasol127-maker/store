@@ -381,13 +381,23 @@ export async function getOrgMember(orgId, memberId) {
 }
 
 export async function updateOrgMember(orgId, memberId, row) {
-  const { data, error } = await sb()
+  let { data, error } = await sb()
     .from('org_member')
     .update(row)
     .eq('org_id', orgId)
     .eq('id', memberId)
     .select('id, role, job_title, display_color, stats, profile:profile_id(full_name, email)')
     .single();
+  if (error && (String(error.message ?? '').includes('staff_code') || String(error.message ?? '').includes('pin_hash'))) {
+    const { staff_code: _sc, pin_hash: _ph, ...safeRow } = row;
+    ({ data, error } = await sb()
+      .from('org_member')
+      .update(safeRow)
+      .eq('org_id', orgId)
+      .eq('id', memberId)
+      .select('id, role, job_title, display_color, stats, profile:profile_id(full_name, email)')
+      .single());
+  }
   if (error) throw error;
   return data;
 }

@@ -1,3 +1,4 @@
+import { hashPin } from '../lib/staffSessionToken.js';
 import { assertCanAssignStaffRole } from '../lib/staffRolePolicy.js';
 import * as crmModel from '../models/crmModel.js';
 
@@ -41,6 +42,26 @@ export async function updateStaffMember(ctx, memberId, body) {
   if (body.attendance != null) {
     stats.attendance = String(body.attendance).trim() || null;
     statsChanged = true;
+  }
+  if (body.staffCode != null || body.staff_code != null) {
+    const code = String(body.staffCode ?? body.staff_code ?? '').trim().toUpperCase();
+    if (code) {
+      stats.staff_code = code;
+      statsChanged = true;
+      row.staff_code = code;
+    }
+  }
+  if (body.pin != null && String(body.pin).trim() !== '') {
+    const cleanPin = String(body.pin).trim();
+    if (!/^\d{4,6}$/.test(cleanPin)) {
+      const err = new Error('PIN must be 4 to 6 digits');
+      err.status = 400;
+      throw err;
+    }
+    const pinHash = hashPin(cleanPin);
+    stats.pin_hash = pinHash;
+    statsChanged = true;
+    row.pin_hash = pinHash;
   }
   if (statsChanged) row.stats = stats;
 
