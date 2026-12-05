@@ -45,8 +45,7 @@
 
 .zuro-app {
   width: 100%;
-  max-width: 100%;
-  height: 100%;
+  height: 100dvh;
   background: var(--bg);
   position: relative;
   overflow: hidden;
@@ -54,13 +53,20 @@
   flex-direction: column;
 }
 
-@media (min-width: 640px) {
-  .zuro-app {
-    max-width: 430px;
-    height: min(880px, 96dvh);
-    max-height: 900px;
-    border-radius: 36px;
-    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.35), 0 0 0 8px #1f1118;
+@media (min-width: 768px) {
+  .zuro-hd {
+    padding: 24px 32px 58px;
+  }
+  .zuro-body {
+    padding: 0 32px 110px;
+  }
+  .zuro-tab-pane {
+    max-width: 820px;
+    margin: 0 auto;
+  }
+  .zuro-nav {
+    max-width: 680px;
+    margin: 0 auto;
   }
 }
 

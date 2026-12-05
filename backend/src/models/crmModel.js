@@ -347,7 +347,7 @@ export async function findOrgMemberByProfileId(orgId, profileId) {
 export async function listStaffForOrg(orgId) {
   const { data, error } = await sb()
     .from('org_member')
-    .select('id, role, job_title, display_color, stats, profile:profile_id(full_name, email)')
+    .select('id, profile_id, role, job_title, display_color, stats, profile:profile_id(full_name, email)')
     .eq('org_id', orgId)
     .in('role', ['TEAM', 'MANAGER', 'RECEPTIONIST'])
     .order('created_at');

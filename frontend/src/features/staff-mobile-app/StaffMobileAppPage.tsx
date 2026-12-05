@@ -84,10 +84,42 @@ type StaffMemberRow = {
 
 type ToastItem = { id: number; text: string; kind?: 'pk' };
 
-type ShiftState = {
-  inAt: number | null;
-  outAt: number | null;
-  hideInstallHint?: boolean;
+type StaffSelfDashboard = {
+  profile: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    branchName: string;
+    shift: string;
+    commissionRate: number;
+    monthlyGoal: number;
+  };
+  todayAttendance: {
+    workDate: string;
+    status: string | null;
+    checkedInAt: string | null;
+    checkedOutAt: string | null;
+    note: string | null;
+  };
+  appointments: CalAppt[];
+  stats: {
+    servicesDone: number;
+    servicesTotal: number;
+    earnedToday: number;
+    stillToEarn: number;
+    monthlyCommission: number;
+    monthlyGoal: number;
+    presentDays: number;
+    elapsedDays: number;
+  };
+  weeklyBars: { label: string; amount: number; isToday: boolean }[];
+  monthCalendar: {
+    day: number;
+    date: string;
+    status: 'present' | 'late' | 'leave' | 'future' | 'unmarked';
+  }[];
+  aiSuggestion: string;
 };
 
 function applyStaffPwaMeta(orgSlug: string, title: string) {
@@ -149,9 +181,17 @@ export function StaffMobileAppPage() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Shift check-in persisted locally per org + user
-  const shiftKey = `lonsa_staff_shift_${orgSlug}_${session?.user?.id ?? 'anon'}`;
-  const [shift, setShift] = useState<ShiftState>({ inAt: null, outAt: null });
+  // Live database-backed self dashboard & attendance state
+  const hideInstallKey = `lonsa_staff_hide_install_${orgSlug}`;
+  const [hideInstallHint, setHideInstallHint] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(`lonsa_staff_hide_install_${orgSlug}`) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [selfDash, setSelfDash] = useState<StaffSelfDashboard | null>(null);
+  const [shiftBusy, setShiftBusy] = useState(false);
 
   // Live module states
   const [appts, setAppts] = useState<CalAppt[]>([]);
@@ -170,6 +210,10 @@ export function StaffMobileAppPage() {
   const [activeProduct, setActiveProduct] = useState<InvProduct | null>(null);
   const [installSheet, setInstallSheet] = useState(false);
   const [notifSheet, setNotifSheet] = useState(false);
+  const [leaveSheet, setLeaveSheet] = useState(false);
+  const [leaveDate, setLeaveDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [leaveNote, setLeaveNote] = useState('');
+  const [leaveBusy, setLeaveBusy] = useState(false);
 
   const pushToast = useCallback((text: string, kind?: 'pk') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -212,26 +256,14 @@ export function StaffMobileAppPage() {
     applyStaffPwaMeta(orgSlug, salonTitle);
   }, [orgSlug, salonTitle]);
 
-  useEffect(() => {
+  const dismissInstallHint = useCallback(() => {
+    setHideInstallHint(true);
     try {
-      const raw = localStorage.getItem(shiftKey);
-      if (raw) setShift(JSON.parse(raw) as ShiftState);
+      localStorage.setItem(hideInstallKey, '1');
     } catch {
       /* ignore */
     }
-  }, [shiftKey]);
-
-  const saveShift = useCallback(
-    (next: ShiftState) => {
-      setShift(next);
-      try {
-        localStorage.setItem(shiftKey, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
-    },
-    [shiftKey],
-  );
+  }, [hideInstallKey]);
 
   useEffect(() => {
     const onOnline = () => {
@@ -264,7 +296,20 @@ export function StaffMobileAppPage() {
 
     const tasks: Promise<void>[] = [];
 
-    if (canCalendar) {
+    tasks.push(
+      apiFetch(`/staff/me/dashboard${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`)
+        .then(async (r) => {
+          if (!r.ok) return;
+          const j = (await r.json()) as StaffSelfDashboard;
+          setSelfDash(j);
+          if (effectiveRole === 'staff' && Array.isArray(j.appointments)) {
+            setAppts(j.appointments);
+          }
+        })
+        .catch(() => {}),
+    );
+
+    if (canCalendar && effectiveRole !== 'staff') {
       tasks.push(
         apiFetch(`/calendar?${bParam}dayOffset=0`)
           .then(async (r) => {
@@ -336,11 +381,21 @@ export function StaffMobileAppPage() {
     }
 
     await Promise.all(tasks);
-  }, [isAuthenticated, tenantReady, branchId, canCalendar, canCustomers, canInventory, canStaff]);
+  }, [isAuthenticated, tenantReady, branchId, effectiveRole, canCalendar, canCustomers, canInventory, canStaff]);
 
   useEffect(() => {
     void loadLiveData();
   }, [loadLiveData]);
+
+  const shiftInAt = useMemo(
+    () => (selfDash?.todayAttendance?.checkedInAt ? Date.parse(selfDash.todayAttendance.checkedInAt) : null),
+    [selfDash],
+  );
+  const shiftOutAt = useMemo(
+    () => (selfDash?.todayAttendance?.checkedOutAt ? Date.parse(selfDash.todayAttendance.checkedOutAt) : null),
+    [selfDash],
+  );
+  const todayStatus = selfDash?.todayAttendance?.status ?? null;
 
   const meProfile = useMemo(() => {
     const emailMatch = session?.user?.email?.toLowerCase();
@@ -348,24 +403,43 @@ export function StaffMobileAppPage() {
     const metaName =
       (session?.user?.user_metadata?.full_name as string | undefined) ||
       (session?.user?.user_metadata?.name as string | undefined);
-    const fullName = matched?.name || metaName || session?.user?.email?.split('@')[0] || 'Team member';
+    const fullName =
+      selfDash?.profile?.name ||
+      matched?.name ||
+      metaName ||
+      session?.user?.email?.split('@')[0] ||
+      'Team member';
     const firstName = fullName.split(/\s+/)[0] || 'Team';
     const roleLabel =
+      selfDash?.profile?.role ||
       matched?.role ||
       (effectiveRole === 'owner' ? 'Owner' : effectiveRole === 'manager' ? 'Manager' : 'Stylist');
+    const attendanceLabel =
+      todayStatus === 'PRESENT'
+        ? 'Present'
+        : todayStatus === 'LATE'
+          ? 'Late'
+          : todayStatus === 'CHECKED_OUT'
+            ? 'Checked out'
+            : todayStatus === 'LEAVE_REQUESTED'
+              ? 'Leave requested'
+              : todayStatus === 'LEAVE_APPROVED'
+                ? 'On leave'
+                : matched?.attendance ?? 'Not checked in';
     return {
       fullName,
       firstName,
       initial: firstName.charAt(0).toUpperCase() || 'L',
       roleLabel,
-      branchName: branches[0]?.name ?? salonTitle,
-      commissionRate: 0.3,
-      monthlyEarned: matched?.commission ?? 0,
+      branchName: selfDash?.profile?.branchName || branches[0]?.name || salonTitle,
+      commissionRate: selfDash?.profile?.commissionRate ?? 0.3,
+      monthlyGoal: selfDash?.profile?.monthlyGoal ?? 50000,
+      monthlyEarned: selfDash?.stats?.monthlyCommission ?? matched?.commission ?? 0,
       netPay: matched?.netPay ?? 0,
-      shiftText: matched?.shift ?? '10:00 AM – 8:00 PM',
-      attendance: matched?.attendance ?? 'Present',
+      shiftText: selfDash?.profile?.shift || matched?.shift || '10:00 AM – 8:00 PM',
+      attendance: attendanceLabel,
     };
-  }, [session, staffRows, effectiveRole, branches, salonTitle]);
+  }, [session, staffRows, selfDash, todayStatus, effectiveRole, branches, salonTitle]);
 
   const sortedAppts = useMemo(
     () => [...appts].sort((a, b) => a.start - b.start),
@@ -464,6 +538,69 @@ export function StaffMobileAppPage() {
       );
     } finally {
       setApptBusy(false);
+    }
+  }
+
+  async function handleCheckIn() {
+    setShiftBusy(true);
+    try {
+      const res = await apiFetch('/staff/me/check-in', {
+        method: 'POST',
+        body: JSON.stringify({ branchId }),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        pushToast(j?.error?.message ?? 'Could not check in', 'pk');
+        return;
+      }
+      invalidateApiCache();
+      await loadLiveData();
+      pushToast(`Checked in at ${formatClock(Date.now())}`);
+    } finally {
+      setShiftBusy(false);
+    }
+  }
+
+  async function handleCheckOut() {
+    setShiftBusy(true);
+    try {
+      const res = await apiFetch('/staff/me/check-out', {
+        method: 'POST',
+        body: JSON.stringify({ branchId }),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        pushToast(j?.error?.message ?? 'Could not check out', 'pk');
+        return;
+      }
+      invalidateApiCache();
+      await loadLiveData();
+      pushToast('Checked out. See you tomorrow!');
+    } finally {
+      setShiftBusy(false);
+    }
+  }
+
+  async function handleRequestLeave(e: FormEvent) {
+    e.preventDefault();
+    setLeaveBusy(true);
+    try {
+      const res = await apiFetch('/staff/me/leave-request', {
+        method: 'POST',
+        body: JSON.stringify({ branchId, workDate: leaveDate, note: leaveNote }),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        pushToast(j?.error?.message ?? 'Could not submit leave request', 'pk');
+        return;
+      }
+      invalidateApiCache();
+      await loadLiveData();
+      setLeaveSheet(false);
+      setLeaveNote('');
+      pushToast(`Leave requested for ${leaveDate}`);
+    } finally {
+      setLeaveBusy(false);
     }
   }
 
@@ -730,66 +867,68 @@ export function StaffMobileAppPage() {
               {tab === 'home' ? (
                 <div className="zuro-tab-pane">
                   <div className="zuro-card">
-                    {!shift.inAt ? (
+                    {!shiftInAt ? (
                       <>
+                        {todayStatus === 'LEAVE_APPROVED' || todayStatus === 'LEAVE_REQUESTED' ? (
+                          <span className="zuro-tag pk" style={{ marginBottom: 8 }}>
+                            {todayStatus === 'LEAVE_APPROVED' ? 'On leave today' : 'Leave requested'}
+                          </span>
+                        ) : null}
                         <div className="zuro-big" style={{ fontSize: 20 }}>
                           Ready to start?
                         </div>
                         <p className="zuro-mute" style={{ margin: '4px 0 14px' }}>
-                          Check in so your shift and daily appointments stay synced.
+                          Check in to mark yourself available for today’s bookings and appointments.
                         </p>
                         <button
                           type="button"
                           className="zuro-btn"
-                          onClick={() => {
-                            const now = Date.now();
-                            saveShift({ ...shift, inAt: now, outAt: null });
-                            pushToast(`Checked in at ${formatClock(now)}`);
-                          }}
+                          disabled={shiftBusy}
+                          onClick={() => void handleCheckIn()}
                         >
                           <LogIn size={17} />
-                          Check in
+                          {shiftBusy ? 'Checking in…' : 'Check in'}
                         </button>
                       </>
-                    ) : !shift.outAt ? (
+                    ) : !shiftOutAt ? (
                       <>
-                        <span className="zuro-tag gr">On shift</span>
+                        <span className="zuro-tag gr">
+                          {todayStatus === 'LATE' ? 'On shift (Late)' : 'On shift · Available'}
+                        </span>
                         <div className="zuro-big" style={{ marginTop: 6 }}>
-                          {formatElapsed(shift.inAt, null)}
+                          {formatElapsed(shiftInAt, null)}
                         </div>
                         <p className="zuro-mute" style={{ marginTop: 2 }}>
-                          Checked in at {formatClock(shift.inAt)}
+                          Checked in at {formatClock(shiftInAt)}
                         </p>
                         <button
                           type="button"
                           className="zuro-btn out"
                           style={{ marginTop: 14 }}
-                          onClick={() => {
-                            const now = Date.now();
-                            saveShift({ ...shift, outAt: now });
-                            pushToast('Checked out. See you tomorrow!');
-                          }}
+                          disabled={shiftBusy}
+                          onClick={() => void handleCheckOut()}
                         >
                           <LogOut size={17} />
-                          Check out
+                          {shiftBusy ? 'Checking out…' : 'Check out'}
                         </button>
                       </>
                     ) : (
                       <>
                         <span className="zuro-tag gr">Shift complete</span>
                         <div className="zuro-big" style={{ marginTop: 6 }}>
-                          {formatElapsed(shift.inAt, shift.outAt)}
+                          {formatElapsed(shiftInAt, shiftOutAt)}
                         </div>
                         <p className="zuro-mute" style={{ marginTop: 4 }}>
-                          {formatClock(shift.inAt)} to {formatClock(shift.outAt)}. Good work today!
+                          {formatClock(shiftInAt)} to {formatClock(shiftOutAt)}. Good work today!
                         </p>
                         <button
                           type="button"
                           className="zuro-btn gh sm"
                           style={{ marginTop: 12 }}
-                          onClick={() => saveShift({ ...shift, inAt: Date.now(), outAt: null })}
+                          disabled={shiftBusy}
+                          onClick={() => void handleCheckIn()}
                         >
-                          Start new shift
+                          {shiftBusy ? 'Resuming…' : 'Resume shift'}
                         </button>
                       </>
                     )}
@@ -842,16 +981,17 @@ export function StaffMobileAppPage() {
                   <div className="zuro-grid3" style={{ marginBottom: 12 }}>
                     <div className="zuro-st zuro-card" style={{ margin: 0 }}>
                       <b>
-                        {doneAppts.length}/{sortedAppts.length}
+                        {selfDash?.stats.servicesDone ?? doneAppts.length}/
+                        {selfDash?.stats.servicesTotal ?? sortedAppts.length}
                       </b>
                       <span>Services done</span>
                     </div>
                     <div className="zuro-st zuro-card" style={{ margin: 0 }}>
-                      <b>{inr(todayEarn)}</b>
+                      <b>{inr(selfDash?.stats.earnedToday ?? todayEarn)}</b>
                       <span>Earned today</span>
                     </div>
                     <div className="zuro-st zuro-card" style={{ margin: 0 }}>
-                      <b>{inr(pendingEarn)}</b>
+                      <b>{inr(selfDash?.stats.stillToEarn ?? pendingEarn)}</b>
                       <span>Still to earn</span>
                     </div>
                   </div>
@@ -893,9 +1033,10 @@ export function StaffMobileAppPage() {
                         </span>
                       </h3>
                       <p style={{ lineHeight: 1.45 }}>
-                        {nextAppt
-                          ? `Offer ${nextAppt.customer.split(' ')[0]} a quick Hair Spa or gloss add-on during ${nextAppt.service} for extra service commission.`
-                          : 'Check your upcoming gaps in Schedule and invite regulars to fill open afternoon slots.'}
+                        {selfDash?.aiSuggestion ||
+                          (nextAppt
+                            ? `Next up: ${nextAppt.customer} for ${nextAppt.service} (${inr(nextAppt.price)}).`
+                            : 'Check your upcoming gaps in Schedule.')}
                       </p>
                       <button
                         type="button"
@@ -903,7 +1044,7 @@ export function StaffMobileAppPage() {
                         style={{ marginTop: 12 }}
                         onClick={() =>
                           pushToast(
-                            nextAppt ? `Noted add-on for ${nextAppt.customer}` : 'Suggestion saved',
+                            nextAppt ? `Noted for ${nextAppt.customer}` : 'Suggestion saved',
                             'pk',
                           )
                         }
@@ -914,14 +1055,14 @@ export function StaffMobileAppPage() {
                     </div>
                   ) : null}
 
-                  {!shift.hideInstallHint ? (
+                  {!hideInstallHint && !isStandalone ? (
                     <div className="zuro-card" style={{ borderStyle: 'dashed' }}>
                       <h3>
                         <span>Put {salonTitle} on your home screen</span>
                         <button
                           type="button"
                           className="zuro-mute"
-                          onClick={() => saveShift({ ...shift, hideInstallHint: true })}
+                          onClick={dismissInstallHint}
                         >
                           ✕
                         </button>
@@ -1115,46 +1256,54 @@ export function StaffMobileAppPage() {
 
               {tab === 'earn' && canStaff ? (
                 <div className="zuro-tab-pane">
-                  <div className="zuro-card">
-                    <p className="zuro-mute">This month’s commission</p>
-                    <div className="zuro-big" style={{ color: 'var(--blue)' }}>
-                      {inr(meProfile.monthlyEarned + todayEarn)}
-                    </div>
-                    <div className="zuro-prog">
-                      <i
-                        style={{
-                          width: `${Math.min(100, ((meProfile.monthlyEarned + todayEarn) / 50000) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                    <p className="zuro-mute" style={{ fontSize: 12 }}>
-                      {inr(Math.max(0, 50000 - (meProfile.monthlyEarned + todayEarn)))} to reach ₹50,000 goal
-                    </p>
-                  </div>
-
-                  <div className="zuro-card">
-                    <h3>This week</h3>
-                    <div className="zuro-bars">
-                      {[
-                        ['M', 58],
-                        ['T', 44],
-                        ['W', 76],
-                        ['T', 52],
-                        ['F', 86],
-                        ['S', 96],
-                        ['S', Math.min(100, Math.max(20, Math.round(todayEarn / 15)))],
-                      ].map(([d, h], i) => (
-                        <div key={`${d}-${i}`} className={i === 6 ? 't' : ''}>
-                          <i style={{ height: `${h}px` }} />
-                          {d}
+                  {(() => {
+                    const monthlyEarnedVal = selfDash?.stats.monthlyCommission ?? meProfile.monthlyEarned;
+                    const goalVal = Math.max(1, selfDash?.stats.monthlyGoal ?? meProfile.monthlyGoal);
+                    const pct = Math.min(100, (monthlyEarnedVal / goalVal) * 100);
+                    const bars = selfDash?.weeklyBars ?? [];
+                    const maxBar = Math.max(1, ...bars.map((b) => b.amount));
+                    return (
+                      <>
+                        <div className="zuro-card">
+                          <p className="zuro-mute">This month’s commission</p>
+                          <div className="zuro-big" style={{ color: 'var(--blue)' }}>
+                            {inr(monthlyEarnedVal)}
+                          </div>
+                          <div className="zuro-prog">
+                            <i style={{ width: `${pct}%` }} />
+                          </div>
+                          <p className="zuro-mute" style={{ fontSize: 12 }}>
+                            {monthlyEarnedVal >= goalVal
+                              ? `Goal of ${inr(goalVal)} reached!`
+                              : `${inr(goalVal - monthlyEarnedVal)} to reach ${inr(goalVal)} goal`}
+                          </p>
                         </div>
-                      ))}
-                    </div>
-                  </div>
+
+                        <div className="zuro-card">
+                          <h3>This week</h3>
+                          {bars.length === 0 ? (
+                            <p className="zuro-mute">Complete services to see your 7-day commission chart.</p>
+                          ) : (
+                            <div className="zuro-bars">
+                              {bars.map((b, i) => {
+                                const h = b.amount > 0 ? Math.max(12, Math.round((b.amount / maxBar) * 96)) : 6;
+                                return (
+                                  <div key={`${b.label}-${i}`} className={b.isToday ? 't' : ''} title={`${b.label}: ${inr(b.amount)}`}>
+                                    <i style={{ height: `${h}px` }} />
+                                    {b.label}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
 
                   <div className="zuro-card">
                     <h3>
-                      Today’s services <span className="zuro-tag gr">{inr(todayEarn)}</span>
+                      Today’s services <span className="zuro-tag gr">{inr(selfDash?.stats.earnedToday ?? todayEarn)}</span>
                     </h3>
                     {doneAppts.length > 0 ? (
                       doneAppts.map((a) => (
@@ -1199,17 +1348,48 @@ export function StaffMobileAppPage() {
                   </div>
 
                   <div className="zuro-card">
-                    <h3>Attendance</h3>
+                    <h3>
+                      <span>Attendance</span>
+                      <span className="zuro-tag">
+                        {selfDash?.stats.presentDays ?? 0}/{selfDash?.stats.elapsedDays ?? 0} days
+                      </span>
+                    </h3>
                     <div className="zuro-cal">
-                      {Array.from({ length: 24 }, (_, i) => (
-                        <i key={i} className={i === 9 || i === 16 ? 'l' : i > 21 ? 'f' : 'p'}>
-                          {i === 9 || i === 16 ? 'L' : i > 21 ? '·' : '✓'}
-                        </i>
-                      ))}
+                      {(selfDash?.monthCalendar ?? []).map((c) => {
+                        const cls =
+                          c.status === 'present' || c.status === 'late'
+                            ? 'p'
+                            : c.status === 'leave'
+                              ? 'l'
+                              : 'f';
+                        const sym =
+                          c.status === 'present'
+                            ? '✓'
+                            : c.status === 'late'
+                              ? 'L*'
+                              : c.status === 'leave'
+                                ? 'L'
+                                : c.status === 'future'
+                                  ? '·'
+                                  : String(c.day);
+                        return (
+                          <i key={c.date} className={cls} title={`${c.date}: ${c.status}`}>
+                            {sym}
+                          </i>
+                        );
+                      })}
                     </div>
                     <p className="zuro-mute" style={{ marginTop: 10, fontSize: 12 }}>
-                      ✓ present · L leave
+                      ✓ present · L* late · L leave
                     </p>
+                    <button
+                      type="button"
+                      className="zuro-btn gh sm"
+                      style={{ marginTop: 12 }}
+                      onClick={() => setLeaveSheet(true)}
+                    >
+                      Request leave
+                    </button>
                   </div>
 
                   <div className="zuro-card">
@@ -1520,6 +1700,54 @@ export function StaffMobileAppPage() {
                 Got it
               </button>
             </div>
+          </div>
+        ) : null}
+
+        {/* Leave Request Sheet */}
+        {leaveSheet ? (
+          <div className="zuro-sheet" onClick={(e) => e.target === e.currentTarget && setLeaveSheet(false)}>
+            <form className="zuro-sc" onSubmit={(e) => void handleRequestLeave(e)}>
+              <div className="zuro-grab" />
+              <h2 style={{ fontSize: 19, fontWeight: 800 }}>Request leave</h2>
+              <p className="zuro-mute" style={{ marginTop: 4, marginBottom: 14 }}>
+                Your manager will see this request on the Roster &amp; Attendance board.
+              </p>
+              <label style={{ display: 'block', marginBottom: 12 }}>
+                <span className="zuro-mute" style={{ display: 'block', fontSize: 12, marginBottom: 6 }}>
+                  Date
+                </span>
+                <input
+                  type="date"
+                  className="zuro-in"
+                  value={leaveDate}
+                  onChange={(e) => setLeaveDate(e.target.value)}
+                  required
+                />
+              </label>
+              <label style={{ display: 'block', marginBottom: 14 }}>
+                <span className="zuro-mute" style={{ display: 'block', fontSize: 12, marginBottom: 6 }}>
+                  Reason (optional)
+                </span>
+                <input
+                  type="text"
+                  className="zuro-in"
+                  placeholder="Personal, health, family…"
+                  value={leaveNote}
+                  onChange={(e) => setLeaveNote(e.target.value)}
+                />
+              </label>
+              <button type="submit" className="zuro-btn" disabled={leaveBusy}>
+                {leaveBusy ? 'Submitting…' : 'Submit leave request'}
+              </button>
+              <button
+                type="button"
+                className="zuro-btn gh sm"
+                style={{ marginTop: 8 }}
+                onClick={() => setLeaveSheet(false)}
+              >
+                Cancel
+              </button>
+            </form>
           </div>
         ) : null}
       </div>

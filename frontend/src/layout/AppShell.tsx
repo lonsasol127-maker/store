@@ -4,6 +4,7 @@ import { LonSaLogo } from '@/components/LonSaLogo';
 import { LonSaBackground } from '@/layout/LonSaBackground';
 import { LonSaTopbar } from '@/layout/LonSaTopbar';
 import { LiveBookingToaster } from '@/layout/LiveBookingToaster';
+import { PwaInstallBannerSheet } from '@/components/PwaInstallBannerSheet';
 import { displayName } from '@/lib/greeting';
 import {
   CalendarDays,
@@ -243,6 +244,7 @@ function AppShellInner() {
         </div>
       </div>
       <LiveBookingToaster />
+      <PwaInstallBannerSheet />
     </ShellFrame>
   );
 }

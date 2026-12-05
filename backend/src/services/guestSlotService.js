@@ -1,6 +1,7 @@
 import { istDayBounds, slotToStartsAtIso, startsAtToSlot } from '../lib/formatters.js';
 import * as crmModel from '../models/crmModel.js';
 import * as guestCatalogModel from '../models/guestCatalogModel.js';
+import * as staffAttendanceModel from '../models/staffAttendanceModel.js';
 
 function timeToMinutes(t) {
   const s = String(t ?? '10:00:00');
@@ -51,9 +52,17 @@ export async function listActiveAppointmentsForDay(orgId, branchId, dayOffset) {
   return (rows ?? []).filter((a) => a.status !== 'CANCELLED');
 }
 
-async function listBookableStaffIds(orgId) {
+async function listBookableStaffIds(orgId, dayOffset = 0) {
   const staff = await crmModel.listStaffForOrg(orgId);
-  const ids = staff.map((s) => s.id).filter(Boolean);
+  const workDate = staffAttendanceModel.istDateString(dayOffset);
+  const attMap = await staffAttendanceModel.getAttendanceMapForDate(orgId, workDate);
+  const available = staff.filter((s) => {
+    const row = attMap.get(s.id);
+    if (!row) return true;
+    const st = String(row.status ?? '').toUpperCase();
+    return st !== 'LEAVE_APPROVED' && st !== 'ABSENT' && st !== 'CHECKED_OUT';
+  });
+  const ids = (available.length ? available : staff).map((s) => s.id).filter(Boolean);
   if (ids.length) return ids;
   const owner = await crmModel.getOwnerMemberIdForOrg(orgId);
   return owner ? [owner] : [];
@@ -76,7 +85,7 @@ export async function resolveStaffForGuestBooking(
   branchId,
   { staffMemberId, dayOffset, slotDecimal, durationHours },
 ) {
-  const ids = await listBookableStaffIds(orgId);
+  const ids = await listBookableStaffIds(orgId, dayOffset);
   if (!ids.length) {
     const err = new Error('No stylist available — add staff in CRM first');
     err.status = 400;

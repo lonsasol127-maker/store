@@ -10,6 +10,7 @@ import * as staffMemberService from '../services/staffMemberService.js';
 import * as staffMemberUpdateService from '../services/staffMemberUpdateService.js';
 import * as passwordResetService from '../services/passwordResetService.js';
 import * as staffService from '../services/staffService.js';
+import * as staffSelfService from '../services/staffSelfService.js';
 import { skipUnlessApiPrefix } from '../Middlewares/skipUnlessApiPrefix.js';
 
 const staffApp = express.Router();
@@ -33,6 +34,58 @@ staffApp.get(
       return;
     }
     res.json(await staffService.getStaffPayroll(req.context.orgId, branchId));
+  }),
+);
+
+staffApp.get(
+  `${API_PREFIX}/staff/me/dashboard`,
+  asyncHandler(async (req, res) => {
+    const branchId = await resolveBranchId(
+      req.context.orgId,
+      req.query.branchId,
+      req.context.branchId,
+      req.context.branchIds,
+    );
+    res.json(await staffSelfService.getSelfDashboard(req.context, branchId));
+  }),
+);
+
+staffApp.post(
+  `${API_PREFIX}/staff/me/check-in`,
+  asyncHandler(async (req, res) => {
+    const branchId = await resolveBranchId(
+      req.context.orgId,
+      req.body?.branchId,
+      req.context.branchId,
+      req.context.branchIds,
+    );
+    res.json(await staffSelfService.checkInSelf(req.context, branchId));
+  }),
+);
+
+staffApp.post(
+  `${API_PREFIX}/staff/me/check-out`,
+  asyncHandler(async (req, res) => {
+    const branchId = await resolveBranchId(
+      req.context.orgId,
+      req.body?.branchId,
+      req.context.branchId,
+      req.context.branchIds,
+    );
+    res.json(await staffSelfService.checkOutSelf(req.context, branchId));
+  }),
+);
+
+staffApp.post(
+  `${API_PREFIX}/staff/me/leave-request`,
+  asyncHandler(async (req, res) => {
+    const branchId = await resolveBranchId(
+      req.context.orgId,
+      req.body?.branchId,
+      req.context.branchId,
+      req.context.branchIds,
+    );
+    res.json(await staffSelfService.requestLeaveSelf(req.context, branchId, req.body ?? {}));
   }),
 );
 
