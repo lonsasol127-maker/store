@@ -287,7 +287,11 @@ export function StaffMobileAppPage() {
   const canCalendarWrite = hasPermission(effectiveRole, 'calendar:write', staffAccess);
   const canCustomers = hasPermission(effectiveRole, 'customers:read', staffAccess);
   const canInventory = hasPermission(effectiveRole, 'inventory:read', staffAccess);
-  const canStaff = hasPermission(effectiveRole, 'staff:read', staffAccess) || effectiveRole === 'staff';
+  const canPos = hasPermission(effectiveRole, 'pos:read', staffAccess);
+  const canWhatsapp = hasPermission(effectiveRole, 'whatsapp:read', staffAccess);
+  const canMarketing = hasPermission(effectiveRole, 'marketing:read', staffAccess);
+  const canStaffPage = hasPermission(effectiveRole, 'staff:read', staffAccess);
+  const canStaff = canStaffPage || effectiveRole === 'staff';
   const canAi = hasPermission(effectiveRole, 'ai:read', staffAccess);
 
   const loadLiveData = useCallback(async () => {
@@ -476,7 +480,7 @@ export function StaffMobileAppPage() {
     if (canCalendar) list.push({ key: 'sch', label: 'Schedule', icon: CalendarClock });
     if (canCustomers) list.push({ key: 'customers', label: 'Clients', icon: UsersRound });
     if (canInventory) list.push({ key: 'inventory', label: 'Stock', icon: Package });
-    if (canStaff) list.push({ key: 'earn', label: 'Earn', icon: Wallet });
+    if (canStaff) list.push({ key: 'earn', label: 'Earnings', icon: Wallet });
     list.push({ key: 'me', label: 'Me', icon: User });
     return list;
   }, [canCalendar, canCustomers, canInventory, canStaff]);
@@ -1017,12 +1021,46 @@ export function StaffMobileAppPage() {
                     <div className="zuro-card">
                       <h3>All clear for today</h3>
                       <p className="zuro-mute">
-                        {canCalendar
-                          ? 'No pending appointments on today’s schedule.'
-                          : 'Calendar access is disabled by your manager in Settings.'}
+                        No pending appointments on today’s schedule.
                       </p>
                     </div>
                   )}
+
+                  {(() => {
+                    const tools = [
+                      canPos ? { to: '/pos', label: 'POS & Billing' } : null,
+                      canCalendar ? { to: '/calendar', label: 'Calendar' } : null,
+                      canCustomers ? { to: '/customers', label: 'Customers' } : null,
+                      canStaffPage ? { to: '/staff', label: 'Staff & Payroll' } : null,
+                      canInventory ? { to: '/inventory', label: 'Inventory' } : null,
+                      canWhatsapp ? { to: '/inbox', label: 'WhatsApp Inbox' } : null,
+                      canMarketing ? { to: '/marketing', label: 'Marketing' } : null,
+                      canAi ? { to: '/ai', label: 'AI Studio' } : null,
+                    ].filter((x): x is { to: string; label: string } => Boolean(x));
+                    if (tools.length === 0) return null;
+                    return (
+                      <div className="zuro-card">
+                        <h3>
+                          <span>Salon tools enabled for you</span>
+                          <span className="zuro-tag">{tools.length}</span>
+                        </h3>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                          {tools.map((t) => (
+                            <button
+                              key={t.to}
+                              type="button"
+                              className="zuro-btn gh sm"
+                              style={{ width: 'auto', padding: '8px 12px' }}
+                              onClick={() => navigate(t.to)}
+                            >
+                              <ExternalLink size={13} />
+                              {t.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {canAi ? (
                     <div className="zuro-card zuro-ai">

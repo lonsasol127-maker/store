@@ -4,12 +4,13 @@ import { BranchSwitcher } from '@/layout/BranchSwitcher';
 import { useTenant } from '@/context/TenantContext';
 import { TopbarJumpSearch } from '@/layout/TopbarJumpSearch';
 import { TopbarNotifications } from '@/layout/TopbarNotifications';
+import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { BOOK_APPOINTMENT_EVENT } from '@/lib/bookAppointment';
 import { ROUTE_PERMISSIONS } from '@/lib/routeAccess';
 import { canAccessPath, hasPermission } from '@lon-crm/shared';
-import { Menu, Plus, Search } from 'lucide-react';
+import { LogIn, LogOut, Menu, Plus, Search } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 type Props = {
   onMenuClick: () => void;
@@ -25,6 +26,42 @@ export function LonSaTopbar({ onMenuClick }: Props) {
   const canAccessAi =
     !tenant.role || canAccessPath(tenant.role, '/ai', tenant.staffAccess, ROUTE_PERMISSIONS);
   const [mobileSearch, setMobileSearch] = useState(false);
+  const [shiftState, setShiftState] = useState<'none' | 'in' | 'out'>('none');
+  const [shiftBusy, setShiftBusy] = useState(false);
+
+  const loadShiftState = useCallback(async () => {
+    if (!tenant.ready) return;
+    const q = tenant.branchId ? `?branchId=${encodeURIComponent(tenant.branchId)}` : '';
+    const res = await apiFetch(`/staff/me/dashboard${q}`);
+    if (!res.ok) return;
+    const json = (await res.json()) as {
+      todayAttendance?: { checkedInAt?: string | null; checkedOutAt?: string | null };
+    };
+    const att = json.todayAttendance;
+    if (att?.checkedInAt && !att.checkedOutAt) setShiftState('in');
+    else if (att?.checkedInAt && att.checkedOutAt) setShiftState('out');
+    else setShiftState('none');
+  }, [tenant.ready, tenant.branchId]);
+
+  useEffect(() => {
+    void loadShiftState();
+  }, [loadShiftState]);
+
+  async function toggleShift() {
+    setShiftBusy(true);
+    try {
+      const endpoint = shiftState === 'in' ? '/staff/me/check-out' : '/staff/me/check-in';
+      const res = await apiFetch(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ branchId: tenant.branchId }),
+      });
+      if (!res.ok) return;
+      invalidateApiCache();
+      await loadShiftState();
+    } finally {
+      setShiftBusy(false);
+    }
+  }
 
   function openNewAppointment() {
     if (location.pathname === '/calendar') {
@@ -73,6 +110,20 @@ export function LonSaTopbar({ onMenuClick }: Props) {
       </button>
 
       <div className="topbar-actions flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {tenant.ready ? (
+          <button
+            type="button"
+            className={`top-btn shrink-0 ${shiftState === 'in' ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-300' : ''}`}
+            disabled={shiftBusy}
+            onClick={() => void toggleShift()}
+            title={shiftState === 'in' ? 'Checked in — click to check out' : 'Click to check in for today'}
+          >
+            {shiftState === 'in' ? <LogOut size={14} /> : <LogIn size={14} />}
+            <span className="hidden sm:inline">
+              {shiftBusy ? 'Saving…' : shiftState === 'in' ? 'On shift' : 'Check in'}
+            </span>
+          </button>
+        ) : null}
         <ThemeToggle variant="topbar" />
         {canAccessAi ? (
           <Link to="/ai" className="top-btn topbar-voice-pill hidden xl:inline-flex">

@@ -12,6 +12,7 @@ import { useTenant } from '@/context/TenantContext';
 import { useTheme } from '@/context/ThemeContext';
 import { AddStaffMemberForm } from '@/features/staff/AddStaffMemberForm';
 import { EditStaffMemberForm } from '@/features/staff/EditStaffMemberForm';
+import { MyShiftCard } from '@/features/staff/MyShiftCard';
 import { useFetch } from '@/hooks/useFetch';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
@@ -214,6 +215,8 @@ export function StaffPage() {
           </button>
         </div>
       ) : null}
+
+      <MyShiftCard branchId={branchId} onChanged={() => setReloadKey((k) => k + 1)} />
 
       <div className="dash-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 stagger">
         <KpiCard
