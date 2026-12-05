@@ -1,11 +1,14 @@
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { Avatar } from '@/components/Avatar';
 import { Card } from '@/components/Card';
+import { KpiCard } from '@/components/KpiCard';
 import { PageHeader } from '@/components/PageHeader';
 import { Modal } from '@/components/ui/Modal';
 import { PageError, PageLoading } from '@/components/ui/PageState';
 import { SearchField } from '@/components/ui/SearchField';
 import { useTenant } from '@/context/TenantContext';
+import { useTheme } from '@/context/ThemeContext';
+import { kpiAccentFor } from '@/lib/kpiTints';
 import {
   CustomerProfileDrawer,
   type CustomerSummaryRow,
@@ -21,12 +24,16 @@ import {
   ArrowUp,
   ArrowUpDown,
   ChevronRight,
+  Crown,
   Download,
+  IndianRupee,
   MessageCircle,
   Pencil,
   Sparkles,
   Trash2,
   UserRoundPlus,
+  UserRoundX,
+  UsersRound,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -237,6 +244,12 @@ export function CustomersPage() {
   if (error) return <PageError>Could not load customers.</PageError>;
 
   const exportTarget = selectedCustomers.length > 0 ? selectedCustomers : filteredCustomers;
+  const { resolved } = useTheme();
+  const isDark = resolved === 'dark';
+  const totalCount = data?.total ?? allCustomers.length;
+  const avgLtv = allCustomers.length
+    ? Math.round(allCustomers.reduce((sum, c) => sum + Number(c.spend ?? 0), 0) / allCustomers.length)
+    : 0;
 
   function SortIcon({ col }: { col: SortKey }) {
     if (sortBy !== col) return <ArrowUpDown size={12} className="inline ml-1 opacity-45" />;
@@ -276,6 +289,49 @@ export function CustomersPage() {
           </button>
         </div>
       ) : null}
+
+      <div className="dash-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 stagger">
+        <KpiCard
+          label="Active customers"
+          value={totalCount.toLocaleString('en-IN')}
+          numericValue={totalCount}
+          formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
+          sub={`${allCustomers.length} loaded profiles`}
+          icon={UsersRound}
+          tint="revenue"
+          color={kpiAccentFor('revenue', isDark)}
+        />
+        <KpiCard
+          label="Platinum members"
+          value={segmentCounts.platinum.toLocaleString('en-IN')}
+          numericValue={segmentCounts.platinum}
+          formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
+          sub="High-frequency regulars"
+          icon={Crown}
+          tint="bookings"
+          color={kpiAccentFor('bookings', isDark)}
+        />
+        <KpiCard
+          label="At risk (60+ days)"
+          value={segmentCounts.at_risk.toLocaleString('en-IN')}
+          numericValue={segmentCounts.at_risk}
+          formatValue={(n) => Math.round(n).toLocaleString('en-IN')}
+          sub="AI win-back ready"
+          icon={UserRoundX}
+          tint="noShow"
+          color={kpiAccentFor('noShow', isDark)}
+        />
+        <KpiCard
+          label="Avg lifetime value"
+          value={inr(avgLtv)}
+          numericValue={avgLtv}
+          formatValue={(n) => inr(Math.round(n))}
+          sub="Across customer profiles"
+          icon={IndianRupee}
+          tint="customers"
+          color={kpiAccentFor('customers', isDark)}
+        />
+      </div>
 
       <Card padding={false} className="tbl-card overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-line flex flex-wrap items-center gap-2.5 justify-between">

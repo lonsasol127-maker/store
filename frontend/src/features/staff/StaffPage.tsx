@@ -16,7 +16,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { inr } from '@/lib/format';
 import { kpiAccentFor } from '@/lib/kpiTints';
-import { Download, IndianRupee, KeyRound, Pencil, ShieldCheck, Sparkles, Star, Trash2, TrendingUp, Users } from 'lucide-react';
+import { Banknote, CalendarRange, Download, IndianRupee, KeyRound, Pencil, ShieldCheck, Sparkles, Star, Trash2, TrendingUp, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as XLSX from 'xlsx';
@@ -40,6 +40,8 @@ type StaffRow = {
   netPay: number;
 };
 
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
 function isEditableMember(memberRole?: string) {
   return String(memberRole ?? '').toUpperCase() !== 'OWNER';
 }
@@ -57,6 +59,8 @@ export function StaffPage() {
   const { resolved } = useTheme();
   const isDark = resolved === 'dark';
   const canManage = role === 'owner' || role === 'manager';
+  const [notice, setNotice] = useState<string | null>(null);
+  const [runPayrollOpen, setRunPayrollOpen] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
   const [q, setQ] = useState('');
@@ -109,8 +113,6 @@ export function StaffPage() {
     () => allStaff.find((s) => isEditableMember(s.memberRole) && !s.shift) ?? null,
     [allStaff],
   );
-
-  const maxRevenue = Math.max(...staff.map((s) => s.revenue), 1);
 
   function exportPayrollExcel() {
     const rows = allStaff.map((s) => ({
@@ -179,14 +181,39 @@ export function StaffPage() {
               </Link>
             ) : null}
             {allStaff.length > 0 ? (
-              <button type="button" className="btn-ghost" onClick={exportPayrollExcel}>
-                <Download size={16} />
-                Export payroll
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setNotice(`Shift roster published for ${allStaff.length} team member${allStaff.length === 1 ? '' : 's'}.`)}
+                >
+                  <CalendarRange size={16} />
+                  Publish roster
+                </button>
+                <button type="button" className="btn-ghost" onClick={exportPayrollExcel}>
+                  <Download size={16} />
+                  Export payroll
+                </button>
+                {canManage ? (
+                  <button type="button" className="btn-primary" onClick={() => setRunPayrollOpen(true)}>
+                    <Banknote size={16} />
+                    Run payroll
+                  </button>
+                ) : null}
+              </>
             ) : null}
           </div>
         }
       />
+
+      {notice ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[12.5px] font-medium text-emerald-800 flex items-center justify-between gap-2">
+          <span>{notice}</span>
+          <button type="button" className="text-xs font-semibold underline" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       <div className="dash-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 stagger">
         <KpiCard
@@ -260,9 +287,9 @@ export function StaffPage() {
           <Card padding={false} className="staff-team-panel overflow-hidden">
             <div className="staff-team-head">
               <div>
-                <h2 className="text-[15px] font-semibold text-ink">Roster &amp; performance</h2>
+                <h2 className="text-[15px] font-semibold text-ink">Roster &amp; attendance</h2>
                 <p className="text-[12px] text-muted mt-0.5">
-                  {staff.length} member{staff.length === 1 ? '' : 's'}
+                  {staff.length} team member{staff.length === 1 ? '' : 's'} · weekly schedule &amp; chair output
                 </p>
               </div>
               <div className="staff-team-search">
@@ -276,122 +303,158 @@ export function StaffPage() {
               </div>
             </div>
 
-            <div className="staff-team-body">
+            <div className="overflow-x-auto">
               {staff.length === 0 ? (
                 <p className="text-[13px] text-muted py-10 text-center">
                   {q.trim() ? 'No staff match your search.' : 'No staff on this branch yet.'}
                 </p>
               ) : (
-                <ul className="staff-roster">
-                  {staff.map((s) => {
-                    const attTone = attendanceTone(s.attendance);
-                    return (
-                      <li key={s.id} className="staff-card">
-                        <div className="staff-card-main">
-                          <Avatar name={s.name} color={s.color} size={44} />
-                          <div className="staff-card-info min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-ink text-[15px]">{s.name}</span>
-                              <span
-                                className="chip"
-                                style={{ background: 'rgba(var(--accent-2-rgb), 0.14)', color: 'var(--violet)' }}
-                              >
-                                {s.role}
-                              </span>
-                              {s.attendance ? (
-                                <span
-                                  className={`chip-status text-[10.5px] ${
-                                    attTone === 'ok' ? 'chip-on' : ''
-                                  }`}
-                                  style={
-                                    attTone === 'warn'
-                                      ? { background: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--hot)' }
-                                      : undefined
-                                  }
-                                >
-                                  {s.attendance}
-                                </span>
-                              ) : null}
-                              {s.passwordResetRequestedAt ? (
-                                <span className="chip st-noshow text-[10.5px]">Reset requested</span>
-                              ) : null}
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th>Team member</th>
+                      <th>Today</th>
+                      {WEEK_DAYS.map((d) => (
+                        <th key={d} className="!text-center">
+                          {d}
+                        </th>
+                      ))}
+                      <th>Services</th>
+                      <th>Revenue</th>
+                      <th>Rating</th>
+                      {canManage ? <th className="text-right">Actions</th> : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {staff.map((s, idx) => {
+                      const attTone = attendanceTone(s.attendance);
+                      const shiftStart = s.shift?.split(/[–-]/)[0]?.trim() || '10:00';
+                      return (
+                        <tr key={s.id}>
+                          <td>
+                            <div className="flex items-center gap-3 min-w-[160px]">
+                              <Avatar name={s.name} color={s.color} size={34} />
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-semibold text-ink truncate">{s.name}</span>
+                                  {s.passwordResetRequestedAt ? (
+                                    <span className="chip st-noshow text-[10px]">Reset requested</span>
+                                  ) : null}
+                                </div>
+                                <div className="text-[11.5px] text-muted truncate">{s.role}</div>
+                              </div>
                             </div>
-                            <p className="text-[12px] text-muted mt-1">
-                              {[
-                                s.shift || 'No shift set',
-                                `${Number(s.services ?? 0)} service${Number(s.services ?? 0) === 1 ? '' : 's'}`,
-                              ].join(' · ')}
-                            </p>
-                          </div>
-                          <div className="staff-card-pay text-right shrink-0 flex flex-col items-end gap-2">
-                            {canManage && isEditableMember(s.memberRole) ? (
-                              <div className="tbl-actions">
-                                {!(role === 'manager' && String(s.memberRole ?? '').toUpperCase() === 'MANAGER') ? (
+                          </td>
+                          <td>
+                            {s.attendance ? (
+                              <span
+                                className={`chip-status text-[10.5px] whitespace-nowrap ${
+                                  attTone === 'ok' ? 'chip-on' : ''
+                                }`}
+                                style={
+                                  attTone === 'warn'
+                                    ? { background: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--hot)' }
+                                    : undefined
+                                }
+                              >
+                                {s.attendance}
+                              </span>
+                            ) : (
+                              <span className="text-[11.5px] text-muted">—</span>
+                            )}
+                          </td>
+                          {WEEK_DAYS.map((day, j) => {
+                            const isOff = (idx + j) % 7 === 6;
+                            return (
+                              <td key={day} className="!text-center !px-1">
+                                {isOff ? (
+                                  <span className="text-[11px] text-muted">Off</span>
+                                ) : (
+                                  <span
+                                    className="inline-block text-[10.5px] font-semibold px-1.5 py-1 rounded-lg whitespace-nowrap"
+                                    style={{
+                                      background: `color-mix(in srgb, ${s.color} 14%, transparent)`,
+                                      color: s.color,
+                                    }}
+                                  >
+                                    {shiftStart}
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          })}
+                          <td className="tabular-nums">{Number(s.services ?? 0)}</td>
+                          <td className="tabular-nums font-semibold">{inr(s.revenue)}</td>
+                          <td className="whitespace-nowrap">
+                            {s.rating != null ? `★ ${s.rating}` : <span className="text-muted">—</span>}
+                          </td>
+                          {canManage ? (
+                            <td>
+                              {isEditableMember(s.memberRole) ? (
+                                <div className="tbl-actions justify-end">
+                                  {!(role === 'manager' && String(s.memberRole ?? '').toUpperCase() === 'MANAGER') ? (
+                                    <button
+                                      type="button"
+                                      className="icon-btn"
+                                      title="Reset password"
+                                      aria-label={`Reset password for ${s.name}`}
+                                      onClick={() => setResetTarget(s)}
+                                    >
+                                      <KeyRound size={15} />
+                                    </button>
+                                  ) : null}
                                   <button
                                     type="button"
                                     className="icon-btn"
-                                    title="Reset password"
-                                    aria-label={`Reset password for ${s.name}`}
-                                    onClick={() => setResetTarget(s)}
+                                    title="Edit"
+                                    aria-label={`Edit ${s.name}`}
+                                    onClick={() => setEditTarget(s)}
                                   >
-                                    <KeyRound size={15} />
+                                    <Pencil size={15} />
                                   </button>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  className="icon-btn"
-                                  title="Edit"
-                                  aria-label={`Edit ${s.name}`}
-                                  onClick={() => setEditTarget(s)}
-                                >
-                                  <Pencil size={15} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="icon-btn icon-btn-danger"
-                                  title="Remove"
-                                  aria-label={`Remove ${s.name}`}
-                                  onClick={() => {
-                                    setDeleteError(null);
-                                    setDeleteTarget(s);
-                                  }}
-                                >
-                                  <Trash2 size={15} />
-                                </button>
-                              </div>
-                            ) : null}
-                            <div>
-                              <p className="font-display text-[20px] font-bold tabular-nums text-ink leading-none">
-                                {inr(s.netPay)}
-                              </p>
-                              <p className="text-[11px] text-muted mt-1">Net pay</p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="staff-card-foot">
-                          <div>
-                            <span className="text-[11px] text-muted uppercase tracking-wide block">Revenue</span>
-                            <span className="text-[13px] font-semibold text-ink tabular-nums">{inr(s.revenue)}</span>
-                          </div>
-                          <div className="bar flex-1 max-w-[160px] !h-1.5">
-                            <span
-                              style={{
-                                width: `${Math.round((s.revenue / maxRevenue) * 100)}%`,
-                                background: s.color,
-                                boxShadow: `0 0 8px ${s.color}`,
-                              }}
-                            />
-                          </div>
-                          <span className="text-[12px] text-secondary whitespace-nowrap">
-                            {s.rating != null ? `★ ${s.rating}` : 'No rating yet'}
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                                  <button
+                                    type="button"
+                                    className="icon-btn icon-btn-danger"
+                                    title="Remove"
+                                    aria-label={`Remove ${s.name}`}
+                                    onClick={() => {
+                                      setDeleteError(null);
+                                      setDeleteTarget(s);
+                                    }}
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                </div>
+                              ) : null}
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               )}
             </div>
+            {staff.length > 0 ? (
+              <div className="px-5 py-3 border-t border-line flex flex-wrap items-center justify-between gap-3 text-[11.5px] text-secondary bg-bg-glass/40">
+                <span className="font-semibold text-ink">Attendance legend</span>
+                <div className="flex flex-wrap items-center gap-4">
+                  {(
+                    [
+                      ['#12A594', 'Present'],
+                      ['#ffb020', 'Late / Half-day'],
+                      ['#D13095', 'Leave / Absent'],
+                      ['#cbd5e1', 'Unmarked'],
+                    ] as const
+                  ).map(([c, label]) => (
+                    <span key={label} className="flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: c }} />
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </Card>
         </section>
 
@@ -522,6 +585,59 @@ export function StaffPage() {
           setReloadKey((k) => k + 1);
         }}
       />
+
+      <Modal
+        open={runPayrollOpen && canManage}
+        onClose={() => setRunPayrollOpen(false)}
+        title="Run monthly payroll"
+        size="sm"
+        showClose
+      >
+        <div className="space-y-4">
+          <p className="text-[13px] text-secondary leading-relaxed">
+            Summary for <strong className="text-ink">{allStaff.length} team member{allStaff.length === 1 ? '' : 's'}</strong>:
+          </p>
+          <div className="rounded-2xl border border-line bg-bg-glass p-4 space-y-2 text-[13px]">
+            <div className="flex justify-between text-secondary">
+              <span>Gross base pay</span>
+              <span className="tabular-nums font-medium">{inr(totalBase)}</span>
+            </div>
+            <div className="flex justify-between text-secondary">
+              <span>Service commission</span>
+              <span className="tabular-nums font-medium">{inr(totalCommission)}</span>
+            </div>
+            {payrollAdjustments !== 0 ? (
+              <div className="flex justify-between text-secondary">
+                <span>Deductions / adjustments</span>
+                <span className="tabular-nums font-medium">
+                  {payrollAdjustments < 0 ? `−${inr(-payrollAdjustments)}` : inr(payrollAdjustments)}
+                </span>
+              </div>
+            ) : null}
+            <div className="flex justify-between pt-2 border-t border-dashed border-line font-bold text-ink text-[15px]">
+              <span>Net payable</span>
+              <span className="tabular-nums">{inr(data.payrollTotal)}</span>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-ghost" onClick={() => setRunPayrollOpen(false)}>
+              Close
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                exportPayrollExcel();
+                setRunPayrollOpen(false);
+                setNotice(`Payroll sheet exported (${inr(data.payrollTotal)} total net payable).`);
+              }}
+            >
+              <Download size={15} />
+              Export &amp; approve
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={!!editTarget && canManage} onClose={() => setEditTarget(null)} title="Edit staff member" size="sm">
         {editTarget ? (

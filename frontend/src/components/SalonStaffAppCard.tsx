@@ -47,9 +47,9 @@ export function SalonStaffAppCard() {
           <UserCheck size={20} />
         </span>
         <div>
-          <h2 className="salon-smart-link-title">Staff &amp; Manager app link</h2>
+          <h2 className="salon-smart-link-title">Staff app link</h2>
           <p className="salon-smart-link-sub">
-            Share this link with your stylists &amp; managers. They sign in with their LonSa login, see modules enabled in Settings, and can install it on their phone.
+            Share this mobile app link with your stylists &amp; staff. They sign in with their LonSa login, see modules enabled in Settings, and install it on their phone.
           </p>
         </div>
       </div>

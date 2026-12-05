@@ -1,6 +1,7 @@
 import { Card } from '@/components/Card';
 import { PageHeader } from '@/components/PageHeader';
 import { SalonCustomerAppCard } from '@/components/SalonCustomerAppCard';
+import { SalonManagerAppCard } from '@/components/SalonManagerAppCard';
 import { SalonStaffAppCard } from '@/components/SalonStaffAppCard';
 import { useTenant } from '@/context/TenantContext';
 import { buildSalonCustomerUrl } from '@/lib/customerAppLink';
@@ -20,6 +21,7 @@ export function SmartLinkPage() {
       <div className="space-y-4">
         <SalonCustomerAppCard />
         <SalonStaffAppCard />
+        <SalonManagerAppCard />
 
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="p-5">

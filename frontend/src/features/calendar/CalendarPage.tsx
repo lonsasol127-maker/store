@@ -8,7 +8,7 @@ import { apiFetch, invalidateApiCache } from '@/lib/api';
 import { fmtTime, inr } from '@/lib/format';
 import { Modal } from '@/components/ui/Modal';
 import { PageError, PageLoading } from '@/components/ui/PageState';
-import { Plus } from 'lucide-react';
+import { Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFetch } from '@/hooks/useFetch';
@@ -44,6 +44,8 @@ export function CalendarPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [dayOffset, setDayOffset] = useState(0);
+  const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
+  const [aiFillOpen, setAiFillOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(searchParams.get('book') === '1');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -192,14 +194,44 @@ export function CalendarPage() {
     <div>
       <PageHeader
         title="Calendar"
-        subtitle={`${data.dayLabel} · ${data.stylists.length} stylists · day view`}
+        subtitle={`${data.dayLabel} · ${data.stylists.length} stylists · ${viewMode === 'week' ? 'week overview' : 'day view'}`}
         actions={
-          canBook ? (
-            <button type="button" className="btn-primary" onClick={openBook}>
-              <Plus size={16} />
-              New appointment
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="tabs" role="tablist" aria-label="Calendar view">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'day'}
+                className={viewMode === 'day' ? 'on' : ''}
+                onClick={() => setViewMode('day')}
+              >
+                Day
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'week'}
+                className={viewMode === 'week' ? 'on' : ''}
+                onClick={() => setViewMode('week')}
+              >
+                Week
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setAiFillOpen(true)}
+            >
+              <Sparkles size={15} className="text-hot" />
+              AI fill gaps
             </button>
-          ) : null
+            {canBook ? (
+              <button type="button" className="btn-primary" onClick={openBook}>
+                <Plus size={16} />
+                New appointment
+              </button>
+            ) : null}
+          </div>
         }
       />
 
@@ -230,6 +262,23 @@ export function CalendarPage() {
             </button>
           );
         })}
+        <div className="flex-1 min-w-4" />
+        <div className="hidden lg:flex items-center gap-4 pr-3 text-[11.5px] text-secondary shrink-0">
+          {(
+            [
+              ['Confirmed', '#3598CB'],
+              ['In chair', '#7B5CFF'],
+              ['Completed', '#12A594'],
+              ['Pending', '#D99A00'],
+              ['No-show', '#D13095'],
+            ] as const
+          ).map(([label, dotColor]) => (
+            <span key={label} className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: dotColor }} />
+              {label}
+            </span>
+          ))}
+        </div>
       </Card>
 
       {data.stylists.length === 0 ? (
@@ -239,6 +288,42 @@ export function CalendarPage() {
             <strong className="text-ink">Staff & Payroll</strong>, then book appointments here.
           </p>
         </Card>
+      ) : null}
+
+      {viewMode === 'week' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3 mb-4">
+          {offsets.slice(0, 7).map((o) => {
+            const d = new Date();
+            d.setDate(d.getDate() + o);
+            const rawCount = data.dayCounts[String(o)] ?? 0;
+            const count = o === dayOffset ? Math.max(0, rawCount - dismissedOnActiveDay) : rawCount;
+            const isSelected = dayOffset === o;
+            return (
+              <button
+                key={o}
+                type="button"
+                onClick={() => {
+                  setDayOffset(o);
+                  setViewMode('day');
+                }}
+                className={`card p-4 text-left transition hover:border-sky2 ${isSelected ? 'border-sky2 bg-bg-glass' : ''}`}
+              >
+                <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">
+                  {o === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short' })}
+                </div>
+                <div className="font-display text-[22px] font-extrabold text-ink mt-1">
+                  {d.getDate()}{' '}
+                  <span className="text-[12px] font-medium text-muted">
+                    {d.toLocaleDateString('en-IN', { month: 'short' })}
+                  </span>
+                </div>
+                <div className="mt-3 text-[12px] font-semibold text-sky2">
+                  {count} appointment{count === 1 ? '' : 's'}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       ) : null}
 
       <Card padding={false} className="p-0 overflow-hidden">
@@ -366,6 +451,67 @@ export function CalendarPage() {
             ) : null}
           </>
         ) : null}
+      </Modal>
+
+      <Modal
+        open={aiFillOpen}
+        onClose={() => setAiFillOpen(false)}
+        title="AI fill gaps"
+        size="sm"
+        showClose
+      >
+        <div className="space-y-3">
+          <div className="ai-insight">
+            <div className="flex items-center gap-2 text-[12.5px] font-bold text-hot">
+              <Sparkles size={15} />
+              Open chair capacity today
+            </div>
+            <p className="text-[12.5px] text-secondary mt-1.5 leading-relaxed">
+              {data.stylists.length > 0
+                ? `${data.stylists.length} stylists have ${Math.max(
+                    0,
+                    data.stylists.reduce(
+                      (acc, s) =>
+                        acc +
+                        Math.max(
+                          0,
+                          Math.round(
+                            H1 - H0 - visibleAppointments.filter((a) => a.stylistId === s.id).reduce((x, a) => x + a.duration, 0),
+                          ),
+                        ),
+                      0,
+                    ),
+                  )} open chair-hours on ${data.dayLabel}.`
+                : 'Add stylists under Staff & Payroll to detect open gaps.'}{' '}
+              Send a quick WhatsApp win-back offer or book a walk-in slot now.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                setAiFillOpen(false);
+                navigate('/marketing');
+              }}
+            >
+              Open Marketing
+            </button>
+            {canBook ? (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setAiFillOpen(false);
+                  openBook();
+                }}
+              >
+                <Plus size={15} />
+                Book slot
+              </button>
+            ) : null}
+          </div>
+        </div>
       </Modal>
 
       {bookModal}

@@ -85,6 +85,11 @@ const CustomerSalonAppPage = lazy(() =>
     default: m.CustomerSalonAppPage,
   })),
 );
+const StaffMobileAppPage = lazy(() =>
+  import('@/features/staff-mobile-app/StaffMobileAppPage').then((m) => ({
+    default: m.StaffMobileAppPage,
+  })),
+);
 const SmartLinkPage = lazy(() =>
   import('@/features/smart-link/SmartLinkPage').then((m) => ({ default: m.SmartLinkPage })),
 );
@@ -243,6 +248,7 @@ export default function App() {
         </Route>
 
         <Route path="/s/:orgSlug" element={<CustomerSalonAppPage />} />
+        <Route path="/team/:orgSlug" element={<StaffMobileAppPage />} />
 
         <Route element={<PublicLayout />}>
           <Route path="/book" element={<PublicBookingPage />} />

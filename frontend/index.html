@@ -33,11 +33,17 @@
             window.dispatchEvent(new CustomEvent('lonsa:appinstalled'));
           });
           var m = /^\/s\/([^/?#]+)/.exec(window.location.pathname || '');
+          var tm = /^\/team\/([^/?#]+)/.exec(window.location.pathname || '');
           var manifestHref = '/manifest.webmanifest';
           if (m && m[1]) {
             var slug = decodeURIComponent(m[1]).trim();
             if (slug) {
               manifestHref = '/api/v1/public/guest/manifest.webmanifest?org=' + encodeURIComponent(slug);
+            }
+          } else if (tm && tm[1]) {
+            var teamSlug = decodeURIComponent(tm[1]).trim();
+            if (teamSlug) {
+              manifestHref = '/api/v1/public/staff/manifest.webmanifest?org=' + encodeURIComponent(teamSlug);
             }
           }
           var link = document.createElement('link');

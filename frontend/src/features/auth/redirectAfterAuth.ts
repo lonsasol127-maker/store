@@ -44,6 +44,10 @@ export async function redirectAfterAuth(navigate: NavigateFunction) {
       if (data.branchId) {
         void apiFetchWithTimeout(`dashboard/detail?branchId=${encodeURIComponent(data.branchId)}`, {}, 12_000);
       }
+      if (String(data.role ?? '').toLowerCase() === 'staff' && data.orgSlug) {
+        navigate(`/team/${encodeURIComponent(data.orgSlug)}`, { replace: true });
+        return;
+      }
       navigate(homeRouteForRole(data.role, data.staffAccess), { replace: true });
       return;
     }
