@@ -9,6 +9,7 @@ import {
   Bell,
   CalendarClock,
   Check,
+  Download,
   ExternalLink,
   Home,
   LogIn,
@@ -132,10 +133,11 @@ export function StaffMobileAppPage() {
   const { orgSlug = 'lon-demo' } = useParams<{ orgSlug: string }>();
   const navigate = useNavigate();
   const { session, loading: authLoading, isAuthenticated, signOut } = useAuth();
-  const { ready: tenantReady, orgName, role, staffAccess, branchId, branches } = useTenant();
-  const { canInstall, installApp } = usePwaInstall();
+  const { ready: tenantReady, error: tenantError, orgName, role, staffAccess, branchId, branches } = useTenant();
+  const { canInstall, installApp, isStandalone } = usePwaInstall();
 
   const [splashDone, setSplashDone] = useState(false);
+  const [splashTimedOut, setSplashTimedOut] = useState(false);
   const [publicBrand, setPublicBrand] = useState<{ orgName?: string; logoUrl?: string | null }>({});
   const [tab, setTab] = useState<TabKey>('home');
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
@@ -178,8 +180,12 @@ export function StaffMobileAppPage() {
   }, []);
 
   useEffect(() => {
-    const t = window.setTimeout(() => setSplashDone(true), 850);
-    return () => window.clearTimeout(t);
+    const t = window.setTimeout(() => setSplashDone(true), 700);
+    const maxT = window.setTimeout(() => setSplashTimedOut(true), 2200);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(maxT);
+    };
   }, []);
 
   useEffect(() => {
@@ -197,7 +203,10 @@ export function StaffMobileAppPage() {
     };
   }, [orgSlug]);
 
-  const salonTitle = orgName || publicBrand.orgName || 'LonSa Salon';
+  const fallbackSlugTitle = orgSlug
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  const salonTitle = orgName || publicBrand.orgName || fallbackSlugTitle || 'LonSa Salon';
 
   useEffect(() => {
     applyStaffPwaMeta(orgSlug, salonTitle);
@@ -475,10 +484,30 @@ export function StaffMobileAppPage() {
     });
   }, [products, invQuery, invFilter]);
 
-  const showSplash = !splashDone || authLoading || (isAuthenticated && !tenantReady);
+  const showSplash =
+    !splashTimedOut &&
+    (!splashDone || authLoading || (isAuthenticated && !tenantReady && !tenantError));
   const crestSrc = `/api/v1/public/guest/icon.svg?org=${encodeURIComponent(orgSlug)}`;
   const isManagerOrOwner =
     isAuthenticated && tenantReady && (effectiveRole === 'owner' || effectiveRole === 'manager');
+
+  useEffect(() => {
+    if (showSplash || isStandalone) return;
+    const isMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches ||
+        window.matchMedia('(max-width: 900px)').matches);
+    if (!isMobile) return;
+    const seenKey = `lonsa_staff_install_seen_${orgSlug}`;
+    try {
+      if (localStorage.getItem(seenKey)) return;
+      localStorage.setItem(seenKey, '1');
+    } catch {
+      /* ignore */
+    }
+    const timer = window.setTimeout(() => setInstallSheet(true), 450);
+    return () => window.clearTimeout(timer);
+  }, [showSplash, isStandalone, orgSlug]);
 
   async function triggerInstall() {
     if (canInstall) {
@@ -520,9 +549,32 @@ export function StaffMobileAppPage() {
         </div>
 
         <div className="zuro-hd">
-          <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 12 }}>
-            Lon<span style={{ color: '#ff5fb8', textShadow: '0 0 12px rgba(209,48,149,.8)' }}>Sa</span>{' '}
-            <span style={{ opacity: 0.65, fontWeight: 500, fontSize: 12 }}>· {salonTitle}</span>
+          <div className="zuro-row" style={{ marginBottom: 12 }}>
+            <div style={{ fontWeight: 800, fontSize: 18 }}>
+              Lon<span style={{ color: '#ff5fb8', textShadow: '0 0 12px rgba(209,48,149,.8)' }}>Sa</span>{' '}
+              <span style={{ opacity: 0.65, fontWeight: 500, fontSize: 12 }}>· {salonTitle}</span>
+            </div>
+            {!isStandalone ? (
+              <button
+                type="button"
+                className="zuro-sp"
+                onClick={() => void triggerInstall()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '5px 10px',
+                  borderRadius: 99,
+                  background: 'rgba(255,255,255,0.14)',
+                  color: '#fff',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                }}
+              >
+                <Download size={13} />
+                Install
+              </button>
+            ) : null}
           </div>
           {isAuthenticated ? (
             <div className="zuro-row">
@@ -618,6 +670,32 @@ export function StaffMobileAppPage() {
                 </div>
               </div>
             </form>
+          </div>
+        ) : isAuthenticated && tenantError && !tenantReady ? (
+          <div className="zuro-body">
+            <div className="zuro-card">
+              <h3>Could not load workspace</h3>
+              <p className="zuro-mute" style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>
+                {tenantError}
+              </p>
+              <div style={{ display: 'grid', gap: 10 }}>
+                <button
+                  type="button"
+                  className="zuro-btn"
+                  onClick={() => window.location.reload()}
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  className="zuro-btn gh sm"
+                  onClick={() => void signOut()}
+                >
+                  <LogOut size={15} />
+                  Sign out
+                </button>
+              </div>
+            </div>
           </div>
         ) : (
           <>
@@ -1395,14 +1473,29 @@ export function StaffMobileAppPage() {
           <div className="zuro-sheet" onClick={(e) => e.target === e.currentTarget && setInstallSheet(false)}>
             <div className="zuro-sc">
               <div className="zuro-grab" />
-              <h2 style={{ fontSize: 19, fontWeight: 800 }}>Add {salonTitle} to your home screen</h2>
+              <h2 style={{ fontSize: 19, fontWeight: 800 }}>Install {salonTitle} Staff app</h2>
               <p className="zuro-mute" style={{ marginTop: 4 }}>
-                Opens in one tap, full screen, like a normal app.
+                Opens in one tap on Android &amp; iPhone, full screen, like a native app.
               </p>
+              {canInstall ? (
+                <button
+                  type="button"
+                  className="zuro-btn"
+                  style={{ marginTop: 14 }}
+                  onClick={() => {
+                    setInstallSheet(false);
+                    void installApp();
+                  }}
+                >
+                  <Download size={17} />
+                  Install app now
+                </button>
+              ) : null}
               <div className="zuro-step">
                 <b>1</b>
                 <span>
-                  <strong>Android (Chrome):</strong> tap the ⋮ menu, then <strong>Add to Home screen</strong>.
+                  <strong>Android (Chrome):</strong> tap the ⋮ menu at the top-right, then tap{' '}
+                  <strong>Install app</strong> or <strong>Add to Home screen</strong>.
                 </span>
               </div>
               <div className="zuro-step">
@@ -1414,12 +1507,12 @@ export function StaffMobileAppPage() {
               <div className="zuro-step">
                 <b>3</b>
                 <span>
-                  Tap <strong>Add</strong>. The {salonTitle} team icon appears on your phone.
+                  Tap <strong>Install / Add</strong>. The {salonTitle} icon appears on your home screen.
                 </span>
               </div>
               <button
                 type="button"
-                className="zuro-btn"
+                className={`zuro-btn ${canInstall ? 'gh sm' : ''}`}
                 style={{ marginTop: 10 }}
                 onClick={() => setInstallSheet(false)}
               >
