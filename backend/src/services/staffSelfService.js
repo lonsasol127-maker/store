@@ -44,9 +44,18 @@ async function resolveMyStaffMember(ctx) {
   return staffRows[0] ?? null;
 }
 
-async function mirrorAttendanceLabel(staffMember, label) {
+async function mirrorAttendanceLabel(staffMember, label, attendanceRow = null) {
   if (!staffMember?.id) return;
   const stats = { ...(staffMember.stats ?? {}), attendance: label };
+  if (attendanceRow) {
+    stats.todayAttendance = {
+      work_date: attendanceRow.work_date,
+      status: attendanceRow.status,
+      checked_in_at: attendanceRow.checked_in_at ?? null,
+      checked_out_at: attendanceRow.checked_out_at ?? null,
+      note: attendanceRow.note ?? null,
+    };
+  }
   await sb().from('org_member').update({ stats }).eq('id', staffMember.id);
 }
 
@@ -92,7 +101,7 @@ export async function getSelfDashboard(ctx, branchId) {
   const todayAppts = myApptsAll
     .filter((a) => {
       const t = new Date(a.starts_at).getTime();
-      return t >= todayStartMs && t <= todayEndMs && a.status !== 'CANCELLED';
+      return t >= todayStartMs && t < todayEndMs && a.status !== 'CANCELLED';
     })
     .map((a) => ({
       id: a.id,
@@ -105,6 +114,29 @@ export async function getSelfDashboard(ctx, branchId) {
       price: Math.round(Number(a.price ?? 0)),
     }))
     .sort((a, b) => a.start - b.start);
+
+  const upcomingAppts = myApptsAll
+    .filter((a) => {
+      const t = new Date(a.starts_at).getTime();
+      return t >= todayEndMs && a.status !== 'CANCELLED' && a.status !== 'COMPLETED';
+    })
+    .slice(0, 20)
+    .map((a) => ({
+      id: a.id,
+      stylistId: a.staff_member_id ?? '',
+      customer: a.customer_name || 'Guest',
+      service: a.service_name || 'Service',
+      start: startsAtToSlot(a.starts_at),
+      duration: Number(a.duration_hours ?? 0.5),
+      status: String(a.status ?? 'CONFIRMED').toLowerCase().replace('_', '-'),
+      price: Math.round(Number(a.price ?? 0)),
+      dateLabel: new Date(a.starts_at).toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      }),
+    }));
 
   const completedToday = todayAppts.filter((a) => a.status === 'completed');
   const activeToday = todayAppts.filter((a) => a.status !== 'completed' && a.status !== 'no-show');
@@ -148,13 +180,17 @@ export async function getSelfDashboard(ctx, branchId) {
     });
   }
 
-  // Real attendance for today + current month
-  const [todayAtt, monthAttRows] = staff
+  // Real attendance for today + current month (with stats.todayAttendance fallback if table not migrated)
+  const [todayAttDb, monthAttRows] = staff
     ? await Promise.all([
         staffAttendanceModel.getAttendanceForStaffDate(ctx.orgId, staff.id, today),
         staffAttendanceModel.listMonthAttendance(ctx.orgId, staff.id, fromDate, toDate),
       ])
     : [null, []];
+
+  const todayAtt =
+    todayAttDb ??
+    (statsObj.todayAttendance?.work_date === today ? statsObj.todayAttendance : null);
 
   const attByDate = new Map(monthAttRows.map((r) => [String(r.work_date).slice(0, 10), r]));
   const todayDayNum = Number(today.split('-')[2]);
@@ -186,7 +222,7 @@ export async function getSelfDashboard(ctx, branchId) {
   return {
     profile: {
       id: staff?.id ?? '',
-      name: staff?.profile?.full_name ?? 'Team member',
+      name: staff?.profile?.full_name || ctx.staffName || staff?.job_title || 'Team member',
       email: staff?.profile?.email ?? '',
       role: staff?.job_title ?? 'Stylist',
       branchName: branch?.name ?? 'Main',
@@ -210,6 +246,7 @@ export async function getSelfDashboard(ctx, branchId) {
           note: null,
         },
     appointments: todayAppts,
+    upcomingAppointments: upcomingAppts,
     stats: {
       servicesDone: completedToday.length,
       servicesTotal: todayAppts.length,
@@ -244,7 +281,7 @@ export async function checkInSelf(ctx, branchId) {
     checkedInAt: nowIso,
     checkedOutAt: null,
   });
-  await mirrorAttendanceLabel(staff, `Present · ${formatClockIst(nowIso)}`);
+  await mirrorAttendanceLabel(staff, `Present · ${formatClockIst(nowIso)}`, row);
   return { ok: true, attendance: row };
 }
 
@@ -267,7 +304,7 @@ export async function checkOutSelf(ctx, branchId) {
     checkedInAt: existing?.checked_in_at ?? nowIso,
     checkedOutAt: nowIso,
   });
-  await mirrorAttendanceLabel(staff, `Checked out · ${formatClockIst(nowIso)}`);
+  await mirrorAttendanceLabel(staff, `Checked out · ${formatClockIst(nowIso)}`, row);
   return { ok: true, attendance: row };
 }
 

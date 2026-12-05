@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const OrgRoleSchema = z.enum([
   'owner',
+  'staff',
   'manager',
   'team',
   'receptionist',
@@ -168,11 +169,12 @@ function teamPermissionsForAccess(access) {
 }
 
 export function hasPermission(role, permission, staffAccess = null) {
-  if (role === 'team' && staffAccess) {
+  if ((role === 'team' || role === 'staff') && staffAccess) {
     const access = normalizeStaffAccess(staffAccess);
     return teamPermissionsForAccess(access).has(permission);
   }
-  const perms = ROLE_PERMISSIONS[role];
+  const resolvedRole = role === 'staff' ? 'team' : role;
+  const perms = ROLE_PERMISSIONS[resolvedRole];
   if (!perms) return false;
   return perms.includes(permission);
 }
@@ -182,7 +184,7 @@ export function canAccessPath(role, pathname, staffAccess = null, routePermissio
   if (cleanPath === '/settings' || cleanPath.startsWith('/smart-link')) {
     return role === 'owner' || role === 'manager';
   }
-  if (role === 'team' && staffAccess) {
+  if ((role === 'team' || role === 'staff') && staffAccess) {
     const access = normalizeStaffAccess(staffAccess);
     const key = PATH_TO_STAFF_KEY[cleanPath];
     if (key) return Boolean(access[key]);
@@ -195,6 +197,7 @@ export function canAccessPath(role, pathname, staffAccess = null, routePermissio
 export const ROLE_HOME_ROUTES = {
   owner: '/dashboard',
   manager: '/dashboard',
+  staff: '/calendar',
   team: '/calendar',
   receptionist: '/pos',
   accountant: '/dashboard',
@@ -202,7 +205,7 @@ export const ROLE_HOME_ROUTES = {
 };
 
 export function homeRouteForRole(role, staffAccess = null) {
-  if (role === 'team' && staffAccess) {
+  if ((role === 'team' || role === 'staff') && staffAccess) {
     const access = normalizeStaffAccess(staffAccess);
     const match = STAFF_HOME_ORDER.find(([key]) => access[key]);
     if (match) return match[1];
@@ -212,15 +215,17 @@ export function homeRouteForRole(role, staffAccess = null) {
 
 export const PRISMA_ROLE_TO_API = {
   OWNER: 'owner',
+  STAFF: 'staff',
   MANAGER: 'manager',
-  TEAM: 'team',
-  RECEPTIONIST: 'receptionist',
-  ACCOUNTANT: 'accountant',
-  VIEWER: 'viewer',
+  TEAM: 'staff',
+  RECEPTIONIST: 'staff',
+  ACCOUNTANT: 'staff',
+  VIEWER: 'staff',
 };
 
 export const API_ROLE_TO_PRISMA = {
   owner: 'OWNER',
+  staff: 'STAFF',
   manager: 'MANAGER',
   team: 'TEAM',
   receptionist: 'RECEPTIONIST',

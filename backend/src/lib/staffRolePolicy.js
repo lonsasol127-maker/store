@@ -1,41 +1,30 @@
 import { API_ROLE_TO_PRISMA } from '@lon-crm/shared';
 
-/** Map form/API values to assignable staff roles. */
+/** Map form/API values to assignable staff roles (OWNER and STAFF only). */
 export function normalizeStaffTargetRole(input) {
-  const key = String(input ?? 'team').trim().toLowerCase();
-  if (key === 'manager') return 'manager';
-  if (key === 'employee' || key === 'team' || key === 'staff') return 'team';
+  const key = String(input ?? 'staff').trim().toLowerCase();
+  if (key === 'employee' || key === 'team' || key === 'staff') return 'staff';
   return key;
 }
 
 /**
- * Owner → manager or team. Manager → team only.
+ * Owner / Manager → STAFF only.
  */
 export function assertCanAssignStaffRole(actorRole, targetRoleInput) {
   const target = normalizeStaffTargetRole(targetRoleInput);
   const actor = String(actorRole ?? '').toLowerCase();
 
-  if (actor === 'owner') {
-    if (target === 'manager' || target === 'team') {
-      return API_ROLE_TO_PRISMA[target];
+  if (actor === 'owner' || actor === 'manager') {
+    if (target === 'staff') {
+      return 'STAFF';
     }
-    const err = new Error('Owners can add managers or team members only');
+    const err = new Error('Only Staff role can be assigned');
     err.status = 400;
     err.code = 'INVALID_STAFF_ROLE';
     throw err;
   }
 
-  if (actor === 'manager') {
-    if (target === 'team') {
-      return API_ROLE_TO_PRISMA.team;
-    }
-    const err = new Error('Managers can add team members only');
-    err.status = 403;
-    err.code = 'FORBIDDEN_STAFF_ROLE';
-    throw err;
-  }
-
-  const err = new Error('Only owner or manager can add staff');
+  const err = new Error('Only owner can add staff');
   err.status = 403;
   throw err;
 }

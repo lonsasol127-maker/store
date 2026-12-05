@@ -32,24 +32,34 @@ export function appointmentStatusToDb(apiStatus) {
   return APPT_STATUS_DB[key] ?? 'PENDING';
 }
 
+function istCalendarDate(dayOffset = 0) {
+  const istNow = new Date(Date.now() + 330 * 60_000 + Number(dayOffset) * 86_400_000);
+  const y = istNow.getUTCFullYear();
+  const m = String(istNow.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(istNow.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 /** Local IST calendar day [start, end) as ISO strings for DB filtering. */
 export function istDayBounds(dayOffset = 0) {
-  const base = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-  base.setDate(base.getDate() + Number(dayOffset));
-  base.setHours(0, 0, 0, 0);
-  const end = new Date(base);
-  end.setDate(end.getDate() + 1);
-  return { from: base.toISOString(), to: end.toISOString(), date: base };
+  const dateStr = istCalendarDate(dayOffset);
+  const nextStr = istCalendarDate(Number(dayOffset) + 1);
+  return {
+    from: new Date(`${dateStr}T00:00:00+05:30`).toISOString(),
+    to: new Date(`${nextStr}T00:00:00+05:30`).toISOString(),
+    date: new Date(`${dateStr}T00:00:00+05:30`),
+  };
 }
 
 /** Decimal hour of day in IST → ISO timestamp on dayOffset. */
 export function slotToStartsAtIso(dayOffset, startHour) {
-  const base = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-  base.setDate(base.getDate() + Number(dayOffset));
-  const h = Math.floor(Number(startHour));
-  const m = Math.round((Number(startHour) - h) * 60);
-  base.setHours(h, m, 0, 0);
-  return base.toISOString();
+  const dateStr = istCalendarDate(dayOffset);
+  const totalMins = Math.round(Number(startHour) * 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  const hh = String(h).padStart(2, '0');
+  const mi = String(m).padStart(2, '0');
+  return new Date(`${dateStr}T${hh}:${mi}:00+05:30`).toISOString();
 }
 
 export function campaignStatusToApi(dbStatus) {

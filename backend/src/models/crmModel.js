@@ -349,7 +349,7 @@ export async function listStaffForOrg(orgId) {
     .from('org_member')
     .select('id, profile_id, role, job_title, display_color, stats, profile:profile_id(full_name, email)')
     .eq('org_id', orgId)
-    .in('role', ['TEAM', 'MANAGER', 'RECEPTIONIST'])
+    .eq('role', 'STAFF')
     .order('created_at');
   if (error) throw error;
   return data ?? [];

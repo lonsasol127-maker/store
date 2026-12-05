@@ -104,6 +104,7 @@ type StaffSelfDashboard = {
     note: string | null;
   };
   appointments: CalAppt[];
+  upcomingAppointments?: (CalAppt & { dateLabel?: string })[];
   stats: {
     servicesDone: number;
     servicesTotal: number;
@@ -195,6 +196,7 @@ export function StaffMobileAppPage() {
     }
   });
   const [selfDash, setSelfDash] = useState<StaffSelfDashboard | null>(null);
+  const [dashError, setDashError] = useState<string | null>(null);
   const [shiftBusy, setShiftBusy] = useState(false);
 
   // Live module states
@@ -299,7 +301,7 @@ export function StaffMobileAppPage() {
   const canAi = hasPermission(effectiveRole, 'ai:read', staffAccess);
 
   const loadLiveData = useCallback(async () => {
-    if (!isAuthenticated || !tenantReady) return;
+    if (!isAuthenticated) return;
     const bParam = branchId ? `branchId=${encodeURIComponent(branchId)}&` : '';
 
     const tasks: Promise<void>[] = [];
@@ -307,14 +309,28 @@ export function StaffMobileAppPage() {
     tasks.push(
       apiFetch(`/staff/me/dashboard${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`)
         .then(async (r) => {
-          if (!r.ok) return;
+          if (!r.ok) {
+            const errJson = (await r.json().catch(() => ({}))) as {
+              error?: { message?: string };
+              message?: string;
+            };
+            setDashError(
+              errJson?.error?.message ||
+                errJson?.message ||
+                `Backend /staff/me/dashboard returned HTTP ${r.status}`,
+            );
+            return;
+          }
+          setDashError(null);
           const j = (await r.json()) as StaffSelfDashboard;
           setSelfDash(j);
           if (effectiveRole === 'staff' && Array.isArray(j.appointments)) {
             setAppts(j.appointments);
           }
         })
-        .catch(() => {}),
+        .catch((err) => {
+          setDashError(err instanceof Error ? err.message : 'Could not reach backend server');
+        }),
     );
 
     if (canCalendar && effectiveRole !== 'staff') {
@@ -397,7 +413,7 @@ export function StaffMobileAppPage() {
 
   // Real-time SSE + focus/interval sync so newly assigned/booked appointments appear immediately
   useEffect(() => {
-    if (!isAuthenticated || !tenantReady) return;
+    if (!isAuthenticated) return;
     let es: EventSource | null = null;
     let cancelled = false;
 
@@ -568,6 +584,9 @@ export function StaffMobileAppPage() {
           setLoginError(body?.error?.message || 'Invalid Staff ID or PIN.');
           return;
         }
+        if (supabase) {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        }
         setStaffSession(body);
         invalidateApiCache();
         setPin('');
@@ -639,6 +658,32 @@ export function StaffMobileAppPage() {
         pushToast(j?.error?.message ?? 'Could not check in', 'pk');
         return;
       }
+      const resJson = (await res.json().catch(() => ({}))) as {
+        attendance?: {
+          work_date?: string;
+          status?: string | null;
+          checked_in_at?: string | null;
+          checked_out_at?: string | null;
+          note?: string | null;
+        };
+      };
+      if (resJson.attendance) {
+        const a = resJson.attendance;
+        setSelfDash((prev) =>
+          prev
+            ? {
+                ...prev,
+                todayAttendance: {
+                  workDate: a.work_date ?? prev.todayAttendance.workDate,
+                  status: a.status ?? 'PRESENT',
+                  checkedInAt: a.checked_in_at ?? new Date().toISOString(),
+                  checkedOutAt: a.checked_out_at ?? null,
+                  note: a.note ?? null,
+                },
+              }
+            : prev,
+        );
+      }
       invalidateApiCache();
       await loadLiveData();
       pushToast(`Checked in at ${formatClock(Date.now())}`);
@@ -658,6 +703,32 @@ export function StaffMobileAppPage() {
         const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
         pushToast(j?.error?.message ?? 'Could not check out', 'pk');
         return;
+      }
+      const resJson = (await res.json().catch(() => ({}))) as {
+        attendance?: {
+          work_date?: string;
+          status?: string | null;
+          checked_in_at?: string | null;
+          checked_out_at?: string | null;
+          note?: string | null;
+        };
+      };
+      if (resJson.attendance) {
+        const a = resJson.attendance;
+        setSelfDash((prev) =>
+          prev
+            ? {
+                ...prev,
+                todayAttendance: {
+                  workDate: a.work_date ?? prev.todayAttendance.workDate,
+                  status: a.status ?? 'CHECKED_OUT',
+                  checkedInAt: a.checked_in_at ?? prev.todayAttendance.checkedInAt,
+                  checkedOutAt: a.checked_out_at ?? new Date().toISOString(),
+                  note: a.note ?? null,
+                },
+              }
+            : prev,
+        );
       }
       invalidateApiCache();
       await loadLiveData();
@@ -1002,6 +1073,19 @@ export function StaffMobileAppPage() {
               ) : null}
               {tab === 'home' ? (
                 <div className="zuro-tab-pane">
+                  {dashError ? (
+                    <div
+                      className="zuro-card"
+                      style={{
+                        borderColor: '#e11d48',
+                        background: 'rgba(225, 29, 72, 0.08)',
+                        color: '#be123c',
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <b>Live sync issue:</b> {dashError}
+                    </div>
+                  ) : null}
                   <div className="zuro-card">
                     {!shiftInAt ? (
                       <>
@@ -1148,6 +1232,24 @@ export function StaffMobileAppPage() {
                       >
                         Open appointment
                       </button>
+                    </div>
+                  ) : (selfDash?.upcomingAppointments?.length ?? 0) > 0 ? (
+                    <div className="zuro-card">
+                      <h3>
+                        Upcoming bookings{' '}
+                        <span className="zuro-tag">{selfDash?.upcomingAppointments?.length}</span>
+                      </h3>
+                      {(selfDash?.upcomingAppointments ?? []).slice(0, 4).map((u) => (
+                        <div key={u.id} className="zuro-li">
+                          <div>
+                            <b style={{ display: 'block' }}>{u.customer}</b>
+                            <span className="zuro-mute" style={{ fontSize: 12 }}>
+                              {u.service} · {u.dateLabel} · {fmtTime(u.start)}
+                            </span>
+                          </div>
+                          {statusTag(u.status)}
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <div className="zuro-card">

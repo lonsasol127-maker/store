@@ -20,7 +20,6 @@ import {
   ReceiptIndianRupee,
   Scissors,
   Settings,
-  Smartphone,
   Sparkles,
   UserCog,
   UsersRound,
@@ -167,20 +166,6 @@ function AppShellInner() {
           </div>
 
           <nav className="sidebar-nav flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 min-h-0">
-            {tenant.orgSlug ? (
-              <NavLink
-                to={`/team/${encodeURIComponent(tenant.orgSlug)}`}
-                title={rail ? 'Team Home & Attendance' : undefined}
-                className={({ isActive }) =>
-                  `nav-item ${isActive ? 'active' : ''} ${rail ? 'nav-item--rail' : ''}`
-                }
-              >
-                <span className="nav-ic-wrap" aria-hidden>
-                  <Smartphone size={20} strokeWidth={1.75} className="nav-ic" />
-                </span>
-                <span className="nav-item-label">Team Home</span>
-              </NavLink>
-            ) : null}
             <NavGroup label="Operate" items={operateNav} iconOnly={rail} />
             {growNav.length > 0 ? (
               <NavGroup label="Grow" items={growNav} iconOnly={rail} withRailSpacer={rail} />

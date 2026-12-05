@@ -1,7 +1,6 @@
 import { getSupabaseAdmin } from '../lib/supabase.js';
-import { API_ROLE_TO_PRISMA } from '@lon-crm/shared';
 
-const ALLOWED = ['team', 'receptionist', 'accountant', 'viewer'];
+const ALLOWED = ['staff', 'team'];
 
 function sb() {
   return getSupabaseAdmin();
@@ -42,8 +41,8 @@ export async function addMember({
   branchIds,
 }) {
   const normalized = String(email).trim().toLowerCase();
-  const memberRole = ALLOWED.includes(role) ? role : 'team';
-  const prismaRole = API_ROLE_TO_PRISMA[memberRole] ?? 'TEAM';
+  const memberRole = ALLOWED.includes(role) ? role : 'staff';
+  const prismaRole = 'STAFF';
 
   const { data: existing } = await sb()
     .from('staff_invite')

@@ -269,6 +269,7 @@ modulesApp.get(
       await notificationsService.getNotifications(req.context.orgId, branchId, {
         role: req.context.role,
         profileId: req.context.profileId,
+        memberId: req.context.memberId ?? null,
         staffAccess: req.context.staffAccess,
       }),
     );

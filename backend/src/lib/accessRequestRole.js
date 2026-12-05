@@ -1,42 +1,26 @@
-import { API_ROLE_TO_PRISMA } from '@lon-crm/shared';
-
-/** Request form values → Postgres org_role enum. */
+/** Request form values → Postgres org_role enum (OWNER or STAFF). */
 const FORM_TO_DB = {
   owner: 'OWNER',
-  manager: 'MANAGER',
-  employee: 'TEAM',
-  team: 'TEAM',
-  receptionist: 'RECEPTIONIST',
-  accountant: 'ACCOUNTANT',
-  viewer: 'VIEWER',
+  staff: 'STAFF',
+  employee: 'STAFF',
+  team: 'STAFF',
 };
 
 export function normalizeRequestedRole(input) {
-  if (!input) return 'MANAGER';
+  if (!input) return 'OWNER';
   const key = String(input).trim().toLowerCase();
   if (FORM_TO_DB[key]) return FORM_TO_DB[key];
-  const fromApi = API_ROLE_TO_PRISMA[key];
-  if (fromApi) return fromApi;
   const upper = String(input).trim().toUpperCase();
-  if (Object.values(FORM_TO_DB).includes(upper)) return upper;
-  return 'MANAGER';
+  if (upper === 'OWNER' || upper === 'STAFF') return upper;
+  return 'STAFF';
 }
 
 export const REQUEST_ACCESS_ROLE_OPTIONS = [
   { value: 'owner', label: 'Owner (full access, new business)' },
-  { value: 'manager', label: 'Manager' },
-  { value: 'employee', label: 'Employee / staff' },
+  { value: 'staff', label: 'Staff' },
 ];
 
 export function formatRequestedRoleForDisplay(dbRole) {
-  if (!dbRole) return 'Manager';
-  const map = {
-    OWNER: 'Owner',
-    MANAGER: 'Manager',
-    TEAM: 'Employee',
-    RECEPTIONIST: 'Receptionist',
-    ACCOUNTANT: 'Accountant',
-    VIEWER: 'Viewer',
-  };
-  return map[String(dbRole).toUpperCase()] ?? dbRole;
+  if (!dbRole) return 'Owner';
+  return String(dbRole).toUpperCase() === 'OWNER' ? 'Owner' : 'Staff';
 }

@@ -411,7 +411,7 @@ publicApp.post(
     const branchIds = (branchRows ?? []).map((b) => b.branch_id).filter(Boolean);
 
     const name = match.profile?.full_name || staffCode;
-    const roleMap = { OWNER: 'owner', MANAGER: 'manager', RECEPTIONIST: 'staff', TEAM: 'staff' };
+    const roleMap = { OWNER: 'owner', STAFF: 'staff', MANAGER: 'manager', RECEPTIONIST: 'staff', TEAM: 'staff' };
     const apiRole = roleMap[String(match.role ?? 'TEAM').toUpperCase()] ?? 'staff';
 
     const token = signStaffToken({

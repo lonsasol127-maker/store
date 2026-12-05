@@ -36,7 +36,7 @@ function formatBookingDateLabel(startsAt) {
 export async function getNotifications(
   orgId,
   branchId,
-  { role = null, profileId = null, staffAccess = null } = {},
+  { role = null, profileId = null, memberId = null, staffAccess = null } = {},
 ) {
   const access = normalizeStaffAccess(staffAccess);
   const isStaff = role === 'staff' || role === 'team';
@@ -60,7 +60,11 @@ export async function getNotifications(
     getBranchPricingFactor(orgId, branchId),
     crmModel.listStaffForOrg(orgId),
     crmModel.listRecentAppointmentsForOrg(orgId, { branchId, sinceIso, limit: 15 }),
-    profileId ? crmModel.findOrgMemberByProfileId(orgId, profileId) : Promise.resolve(null),
+    memberId
+      ? Promise.resolve({ id: memberId })
+      : profileId
+        ? crmModel.findOrgMemberByProfileId(orgId, profileId)
+        : Promise.resolve(null),
     allowInventoryAlerts ? inventoryService.getInventory(orgId) : Promise.resolve(null),
     useLightweightQuery ? Promise.resolve(null) : dashboardService.getDashboardDetail(orgId, branchId),
     useLightweightQuery

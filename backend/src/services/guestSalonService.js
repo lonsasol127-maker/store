@@ -11,6 +11,7 @@ import { resolveStaffForGuestBooking } from './guestSlotService.js';
 import { ensureGuestAuthUser, phoneToE164 } from './authUserService.js';
 import { upsertProfile } from '../models/tenantModel.js';
 import * as guestReviewModel from '../models/guestReviewModel.js';
+import { emitAppointmentEvent } from '../lib/realtimeHub.js';
 
 const DEMO_OTP = () => (process.env.GUEST_OTP_DEMO ?? '123456').trim();
 const DEFAULT_SLOT = 11.75;
@@ -317,7 +318,22 @@ export async function createGuestCartBookings(req, orgSlug, body) {
         const { queueBookingConfirmationWhatsApp } = await import('./whatsappAppointmentMessages.js');
         queueBookingConfirmationWhatsApp(org.id, row, { phoneHint: customer?.phone });
       }
-      created.push(mapGuestAppointment(row, ctx));
+      const mapped = mapGuestAppointment(row, ctx);
+      emitAppointmentEvent(org.id, {
+        action: 'created',
+        branchId,
+        staffMemberId: row.staff_member_id,
+        appointment: {
+          id: row.id,
+          stylistId: row.staff_member_id,
+          customer: row.customer_name,
+          service: serviceName,
+          start: slotCursor - durationHours,
+          price,
+          status: 'confirmed',
+        },
+      });
+      created.push(mapped);
     }
   }
 

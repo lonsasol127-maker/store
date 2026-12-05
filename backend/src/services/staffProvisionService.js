@@ -69,7 +69,7 @@ export async function provisionStaffMember(ctx, body) {
       .insert({
         org_id: ctx.orgId,
         profile_id: profileId,
-        role: orgRole,
+        role: 'STAFF',
         job_title: jobTitle,
         staff_code: cleanCode,
         pin_hash: pinHash,

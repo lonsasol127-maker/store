@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { clearBootstrapCache, invalidateApiCache, readBootstrapCache, writeBootstrapCache } from '@/lib/apiCache';
+import { STAFF_SESSION_CHANGED_EVENT } from '@/lib/staffSessionStorage';
 import { clearStoredTenant, setStoredTenant } from '@/lib/tenantStorage';
 import { normalizeStaffAccess, type StaffAccessConfig } from '@lon-crm/shared';
 
@@ -44,6 +45,14 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     branchId: null,
     branches: [],
   });
+
+  const [authBump, setAuthBump] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setAuthBump((n) => n + 1);
+    window.addEventListener(STAFF_SESSION_CHANGED_EVENT, bump);
+    return () => window.removeEventListener(STAFF_SESSION_CHANGED_EVENT, bump);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,7 +161,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
       window.removeEventListener('lon-branch-change', onBranchChange);
     };
-  }, []);
+  }, [authBump]);
 
   const updateStaffAccess = useCallback((next: StaffAccessConfig) => {
     const normalized = normalizeStaffAccess(next);
