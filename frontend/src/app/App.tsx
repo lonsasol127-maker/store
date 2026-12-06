@@ -11,6 +11,13 @@ import { PostAuthRouter } from '@/features/auth/PostAuthRouter';
 import { RequirePermission } from '@/features/auth/RequirePermission';
 import { HomePage } from '@/features/home/HomePage';
 import { PrivacyPolicyPage } from '@/features/legal/PrivacyPolicyPage';
+
+const CareersPage = lazy(() =>
+  import('@/features/public/CareersPage').then((m) => ({ default: m.CareersPage })),
+);
+const ContactPage = lazy(() =>
+  import('@/features/public/ContactPage').then((m) => ({ default: m.ContactPage })),
+);
 import { PlatformAdminRoute } from '@/features/platform/PlatformAdminRoute';
 import { PlatformShell } from '@/layout/PlatformShell';
 import { PageLoading } from '@/components/ui/PageState';
@@ -123,6 +130,8 @@ export default function App() {
     <Suspense fallback={<ModuleFallback />}>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/careers" element={<CareersPage />} />
+        <Route path="/contact" element={<ContactPage />} />
         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
         <Route path="/request-access" element={<RequestAccessPage />} />
         <Route path="/signup" element={<Navigate to="/request-access" replace />} />

@@ -1248,11 +1248,63 @@ export function HomeLandingView({
             <a href="#pricing">Pricing</a>
             <a href="#story">Story</a>
             <a href="#faq">FAQ</a>
-            <a href="https://wa.me/919606796570" target="_blank" rel="noopener">+91 96067 96570</a>
-            <a href="mailto:admin@lonsa.in">admin@lonsa.in</a>
+            <a href="/careers">Careers</a>
+            <a href="/contact">Contact Us</a>
             <button className="f-link" type="button" data-legal="privacy" onClick={onPrivacy}>Privacy</button>
             <button className="f-link" type="button" data-legal="terms">Terms</button>
           </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px', flexWrap: 'wrap' }}>
+          <a
+            href="https://www.facebook.com/profile.php?id=61597291226826"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Facebook"
+            title="Facebook"
+            className="icon-btn"
+            style={{ width: 36, height: 36, borderRadius: '999px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.5 1.6-1.5H16.7V5c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1V11H7.5v3h2.8v8h3.2z" />
+            </svg>
+          </a>
+          <a
+            href="https://www.youtube.com/@lonsa-AISalonOS"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="YouTube"
+            title="YouTube"
+            className="icon-btn"
+            style={{ width: 36, height: 36, borderRadius: '999px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21.6 7.2a2.8 2.8 0 0 0-2-2C17.9 4.7 12 4.7 12 4.7s-5.9 0-7.6.5a2.8 2.8 0 0 0-2 2C2 8.9 2 12 2 12s0 3.1.4 4.8a2.8 2.8 0 0 0 2 2c1.7.5 7.6.5 7.6.5s5.9 0 7.6-.5a2.8 2.8 0 0 0 2-2c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8zM10 15.2V8.8l5.5 3.2-5.5 3.2z" />
+            </svg>
+          </a>
+          <a
+            href="tel:+919606796570"
+            aria-label="Phone +91 96067 96570"
+            title="+91 96067 96570"
+            className="icon-btn"
+            style={{ width: 36, height: 36, borderRadius: '999px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+            </svg>
+          </a>
+          <a
+            href="mailto:admin@lonsa.in"
+            aria-label="Email admin@lonsa.in"
+            title="admin@lonsa.in"
+            className="icon-btn"
+            style={{ width: 36, height: 36, borderRadius: '999px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect width="20" height="16" x="2" y="4" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+            </svg>
+          </a>
         </div>
 
         <div className="foot-pills">

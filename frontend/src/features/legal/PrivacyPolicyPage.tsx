@@ -1,12 +1,15 @@
+import { LonSaLogo } from '@/components/LonSaLogo';
+import { useTheme } from '@/context/ThemeContext';
+import '@/features/home/homeLanding.css';
+import { ArrowLeft, Lock, ShieldCheck, MessageCircle, Trash2, Mail } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Lock, ShieldCheck, MessageCircle, Trash2, Mail } from 'lucide-react';
-import { LonSaBackground } from '@/layout/LonSaBackground';
-import { PublicSiteHeader } from '@/layout/PublicSiteHeader';
 
 const LAST_UPDATED = 'December 2, 2026';
 
 export function PrivacyPolicyPage() {
+  const { resolved, toggle } = useTheme();
+
   useEffect(() => {
     const prev = document.title;
     document.title = 'Privacy Policy — LonSa';
@@ -16,26 +19,74 @@ export function PrivacyPolicyPage() {
   }, []);
 
   return (
-    <div className="public-page public-gradient-shell">
-      <LonSaBackground />
-      <PublicSiteHeader />
+    <div className="lonsa-home" style={{ minHeight: '100dvh' }}>
+      <div className="orb o1" aria-hidden="true" />
+      <div className="orb o2" aria-hidden="true" />
+      <div className="orb o3" aria-hidden="true" />
 
-      <main className="public-main">
-        <div className="mx-auto max-w-4xl space-y-6">
+      <div className="util-bar">
+        <div className="wrap util-inner">
+          <a className="util-sales" href="https://wa.me/919606796570" target="_blank" rel="noopener noreferrer">
+            Sales &amp; WhatsApp: +91 96067 96570
+          </a>
+          <div className="util-right">
+            <Link to="/careers">Careers</Link>
+            <span className="util-sep">|</span>
+            <Link to="/contact">Contact Us</Link>
+            <span className="util-sep">|</span>
+            <Link to="/login">Admin Login</Link>
+          </div>
+        </div>
+      </div>
+
+      <header className="site-header">
+        <div className="wrap nav-inner">
+          <Link className="brand" to="/" aria-label="LonSa AI Salon OS Home">
+            <LonSaLogo size="md" />
+            <div className="brand-word">
+              <b>LonSa</b>
+              <span className="brand-badge">AI Salon OS</span>
+            </div>
+          </Link>
+          <nav className="nav-links" aria-label="Main navigation">
+            <Link to="/">Home</Link>
+            <Link to="/careers">Careers</Link>
+            <Link to="/contact">Contact Us</Link>
+            <Link to="/privacy-policy">Privacy</Link>
+          </nav>
+          <div className="nav-actions">
+            <button
+              className="icon-btn"
+              type="button"
+              aria-label="Toggle light or dark mode"
+              title="Toggle theme"
+              onClick={toggle}
+            >
+              {resolved === 'light' ? '☾' : '☀'}
+            </button>
+            <Link className="btn pk sm nav-desktop-cta" to="/request-access">
+              Start 14-day trial
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main style={{ padding: '40px 0 64px', position: 'relative', zIndex: 2 }}>
+        <div className="wrap mx-auto max-w-4xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs font-semibold transition-opacity hover:opacity-80"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--pink)' }}
             >
               <ArrowLeft size={14} /> Back to LonSa Home
             </Link>
             <span
               className="rounded-full px-3 py-1 text-xs font-medium"
               style={{
-                background: 'color-mix(in srgb, var(--bg-glass) 85%, transparent)',
+                background: 'var(--card)',
                 border: '1px solid var(--line)',
-                color: 'var(--text-muted)',
+                color: 'var(--mute)',
               }}
             >
               Last updated: {LAST_UPDATED}
@@ -45,12 +96,12 @@ export function PrivacyPolicyPage() {
           <section
             className="rounded-2xl p-6 sm:p-8"
             style={{
-              background: 'color-mix(in srgb, var(--bg-glass) 88%, transparent)',
+              background: 'var(--card)',
               border: '1px solid var(--line)',
-              boxShadow: '0 16px 40px -24px rgba(108, 36, 152, 0.25)',
+              backdropFilter: 'blur(14px)',
             }}
           >
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'rgba(var(--accent-rgb), 0.12)', color: 'var(--accent)' }}>
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'rgba(209, 48, 149, 0.14)', color: 'var(--pink)' }}>
               <ShieldCheck size={14} /> Official Privacy Policy &amp; Meta Platform Compliance
             </div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl" style={{ color: 'var(--ink)' }}>

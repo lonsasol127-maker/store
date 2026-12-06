@@ -1,0 +1,29 @@
+User-agent: *
+Allow: /
+Allow: /careers
+Allow: /contact
+Allow: /privacy-policy
+Allow: /request-access
+Allow: /s/
+Allow: /book
+Allow: /feedback
+
+Disallow: /dashboard
+Disallow: /calendar
+Disallow: /pos
+Disallow: /customers
+Disallow: /staff
+Disallow: /inventory
+Disallow: /inbox
+Disallow: /marketing
+Disallow: /ai
+Disallow: /settings
+Disallow: /smart-link
+Disallow: /team/
+Disallow: /login
+Disallow: /forgot-password
+Disallow: /access-pending
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: https://lonsa.in/sitemap.xml

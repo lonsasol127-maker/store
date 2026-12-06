@@ -26,6 +26,7 @@
   "rewrites": [
     { "source": "/api/v1/(.*)", "destination": "/api/index.mjs" },
     { "source": "/health", "destination": "/api/index.mjs" },
+    { "source": "/sitemap.xml", "destination": "/api/index.mjs" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
