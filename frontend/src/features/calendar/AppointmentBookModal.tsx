@@ -40,12 +40,14 @@ export function AppointmentBookModal({ open, onClose, branchId, dayOffset, styli
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setCheckInNow(dayOffset === 0);
+    if (!open) return;
+    setError(null);
+    setCheckInNow(dayOffset === 0);
   }, [open, dayOffset]);
 
   useEffect(() => {
     if (!open || !branchId) return;
-    setStylistId('');
+    setStylistId((prev) => (prev && stylists.some((s) => s.id === prev) ? prev : stylists[0]?.id ?? ''));
     apiFetch(`pos/catalog?branchId=${encodeURIComponent(branchId)}`)
       .then((r) => r.json())
       .then((data: { services: Service[] }) => {
@@ -76,45 +78,50 @@ export function AppointmentBookModal({ open, onClose, branchId, dayOffset, styli
     const name = pickedCustomer?.name || walkInName.trim();
     setLoading(true);
     setError(null);
-    const svc = services.find((s) => s.id === catalogId);
-    const res = await apiFetch('/calendar/appointments', {
-      method: 'POST',
-      body: JSON.stringify({
-        branchId,
-        dayOffset,
-        customerId: pickedCustomer?.id,
-        customerPhone: pickedCustomer?.phone ?? (walkInPhone.trim() || undefined),
-        customerName: name,
-        newCustomer: pickedCustomer
-          ? undefined
-          : {
-              fullName: walkInName.trim(),
-              phone: walkInPhone.trim(),
-              email: walkInEmail.trim() || undefined,
-              branchId,
-            },
-        stylistId,
-        catalogItemId: catalogId || undefined,
-        start: start,
-        durationHours: svc?.durationHours ?? 0.5,
-        price: svc?.price ?? 0,
-        serviceName: svc?.name ?? 'Service',
-        checkInNow: dayOffset === 0 && checkInNow,
-      }),
-    });
-    setLoading(false);
-    if (!res.ok) {
-      const j = await res.json().catch(() => ({}));
-      setError(j?.error?.message ?? `HTTP ${res.status}`);
-      return;
+    try {
+      const svc = services.find((s) => s.id === catalogId);
+      const res = await apiFetch('/calendar/appointments', {
+        method: 'POST',
+        body: JSON.stringify({
+          branchId,
+          dayOffset,
+          customerId: pickedCustomer?.id,
+          customerPhone: pickedCustomer?.phone ?? (walkInPhone.trim() || undefined),
+          customerName: name,
+          newCustomer: pickedCustomer
+            ? undefined
+            : {
+                fullName: walkInName.trim(),
+                phone: walkInPhone.trim(),
+                email: walkInEmail.trim() || undefined,
+                branchId,
+              },
+          stylistId,
+          catalogItemId: catalogId || undefined,
+          start: start,
+          durationHours: svc?.durationHours ?? 0.5,
+          price: svc?.price ?? 0,
+          serviceName: svc?.name ?? 'Service',
+          checkInNow: dayOffset === 0 && checkInNow,
+        }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        setError(j?.error?.message ?? `HTTP ${res.status}`);
+        return;
+      }
+      invalidateApiCache();
+      setPickedCustomer(null);
+      setWalkInName('');
+      setWalkInPhone('');
+      setWalkInEmail('');
+      onBooked();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not book appointment');
+    } finally {
+      setLoading(false);
     }
-    invalidateApiCache();
-    setPickedCustomer(null);
-    setWalkInName('');
-    setWalkInPhone('');
-    setWalkInEmail('');
-    onBooked();
-    onClose();
   }
 
   return (
@@ -134,12 +141,17 @@ export function AppointmentBookModal({ open, onClose, branchId, dayOffset, styli
             className="btn-primary"
             disabled={loading || !stylistId || !branchId}
           >
-            Book appointment
+            {loading ? 'Booking…' : 'Book appointment'}
           </button>
         </>
       }
     >
       <form id="book-appt-form" onSubmit={submit} className="space-y-4">
+        {error ? (
+          <p className="rounded-lg border border-hot/30 bg-hot/10 px-3 py-2 text-[13px] font-medium text-hot">
+            {error}
+          </p>
+        ) : null}
         <CustomerPicker value={pickedCustomer} onChange={setPickedCustomer} />
         {!pickedCustomer ? (
           <WalkInCustomerFields

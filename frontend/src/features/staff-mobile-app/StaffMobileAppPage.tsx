@@ -2,6 +2,7 @@ import { useTenant } from '@/context/TenantContext';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { apiFetch, getApiBaseUrl, invalidateApiCache, resolveAccessToken } from '@/lib/api';
+import { playBookingChime, registerNotificationAudioUnlock } from '@/lib/notificationSound';
 import { setStaffSession, type StaffPinSession } from '@/lib/staffSessionStorage';
 import { fmtTime, inr } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -27,7 +28,7 @@ import {
   Wallet,
   WifiOff,
 } from 'lucide-react';
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import './staff-mobile-app.css';
 
@@ -198,6 +199,8 @@ export function StaffMobileAppPage() {
   const [selfDash, setSelfDash] = useState<StaffSelfDashboard | null>(null);
   const [dashError, setDashError] = useState<string | null>(null);
   const [shiftBusy, setShiftBusy] = useState(false);
+  const seenApptIdsRef = useRef<Set<string> | null>(null);
+  const [liveAlertAppt, setLiveAlertAppt] = useState<(CalAppt & { dateLabel?: string }) | null>(null);
 
   // Live module states
   const [appts, setAppts] = useState<CalAppt[]>([]);
@@ -327,6 +330,23 @@ export function StaffMobileAppPage() {
           if (effectiveRole === 'staff' && Array.isArray(j.appointments)) {
             setAppts(j.appointments);
           }
+
+          const combined = [...(j.appointments ?? []), ...(j.upcomingAppointments ?? [])];
+          if (seenApptIdsRef.current === null) {
+            seenApptIdsRef.current = new Set(combined.map((a) => a.id));
+          } else {
+            const fresh = combined.filter(
+              (a) =>
+                !seenApptIdsRef.current!.has(a.id) &&
+                a.status !== 'completed' &&
+                a.status !== 'no-show',
+            );
+            for (const a of combined) seenApptIdsRef.current.add(a.id);
+            if (fresh.length > 0) {
+              playBookingChime();
+              setLiveAlertAppt(fresh[0]);
+            }
+          }
         })
         .catch((err) => {
           setDashError(err instanceof Error ? err.message : 'Could not reach backend server');
@@ -411,6 +431,10 @@ export function StaffMobileAppPage() {
     void loadLiveData();
   }, [loadLiveData]);
 
+  useEffect(() => {
+    return registerNotificationAudioUnlock();
+  }, []);
+
   // Real-time SSE + focus/interval sync so newly assigned/booked appointments appear immediately
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -431,11 +455,17 @@ export function StaffMobileAppPage() {
         try {
           const ev = JSON.parse((msg as MessageEvent).data) as {
             action?: string;
-            appointment?: { customer?: string; service?: string };
+            appointment?: CalAppt & { dateLabel?: string };
           };
           if (ev.action === 'created' && ev.appointment?.customer) {
+            const appt = ev.appointment;
+            if (appt.id && !seenApptIdsRef.current?.has(appt.id)) {
+              seenApptIdsRef.current?.add(appt.id);
+              playBookingChime();
+              setLiveAlertAppt(appt);
+            }
             pushToast(
-              `New booking: ${ev.appointment.customer}${ev.appointment.service ? ` · ${ev.appointment.service}` : ''}`,
+              `New booking: ${appt.customer}${appt.service ? ` · ${appt.service}` : ''}`,
               'pk',
             );
           }
@@ -815,7 +845,7 @@ export function StaffMobileAppPage() {
   }
 
   return (
-    <div className="zuro-shell">
+    <div className="zuro-shell" data-theme="light">
       <div className="zuro-app">
         {showSplash ? (
           <div className="zuro-splash" role="status" aria-label="Loading team app">
@@ -859,8 +889,8 @@ export function StaffMobileAppPage() {
                   gap: 5,
                   padding: '5px 10px',
                   borderRadius: 99,
-                  background: 'rgba(255,255,255,0.14)',
-                  color: '#fff',
+                  background: 'rgba(29, 26, 36, 0.08)',
+                  color: '#1d1a24',
                   fontSize: 11.5,
                   fontWeight: 700,
                 }}
@@ -2020,6 +2050,57 @@ export function StaffMobileAppPage() {
                 Cancel
               </button>
             </form>
+          </div>
+        ) : null}
+
+        {/* Live New Booking Pop-up Notification */}
+        {liveAlertAppt ? (
+          <div className="zuro-sheet" onClick={(e) => e.target === e.currentTarget && setLiveAlertAppt(null)}>
+            <div className="zuro-sc">
+              <div className="zuro-grab" />
+              <span className="zuro-tag pk" style={{ marginBottom: 8 }}>
+                New appointment assigned to you
+              </span>
+              <h2 style={{ fontSize: 20, fontWeight: 800 }}>{liveAlertAppt.customer}</h2>
+              <p className="zuro-mute" style={{ marginTop: 4, fontSize: 13.5 }}>
+                {liveAlertAppt.service} ·{' '}
+                {liveAlertAppt.dateLabel ? `${liveAlertAppt.dateLabel} · ` : 'Today · '}
+                {fmtTime(liveAlertAppt.start)}
+              </p>
+              <div className="zuro-grid3" style={{ margin: '14px 0' }}>
+                <div className="zuro-st">
+                  <b>{inr(liveAlertAppt.price)}</b>
+                  <span>Price</span>
+                </div>
+                <div className="zuro-st">
+                  <b>{inr(liveAlertAppt.price * meProfile.commissionRate)}</b>
+                  <span>Your share</span>
+                </div>
+                <div className="zuro-st">
+                  <b>{Math.round((liveAlertAppt.duration || 0.5) * 60)}m</b>
+                  <span>Duration</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="zuro-btn"
+                onClick={() => {
+                  const target = liveAlertAppt;
+                  setLiveAlertAppt(null);
+                  setActiveAppt(target);
+                }}
+              >
+                Open appointment
+              </button>
+              <button
+                type="button"
+                className="zuro-btn gh sm"
+                style={{ marginTop: 8 }}
+                onClick={() => setLiveAlertAppt(null)}
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         ) : null}
       </div>

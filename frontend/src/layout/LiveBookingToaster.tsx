@@ -1,6 +1,7 @@
 import { useTenant } from '@/context/TenantContext';
-import { apiFetch, invalidateApiCache } from '@/lib/api';
+import { apiFetch, getApiBaseUrl, invalidateApiCache, resolveAccessToken } from '@/lib/api';
 import { inr } from '@/lib/format';
+import { playBookingChime, registerNotificationAudioUnlock } from '@/lib/notificationSound';
 import { CalendarDays, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -120,12 +121,15 @@ export function LiveBookingToaster() {
     (fresh: LiveBookingRecord[]) => {
       if (!fresh.length) return;
       const items = groupBookingsIntoToasts(fresh);
+      let addedNew = false;
       setToasts((prev) => {
         const existing = new Set(prev.map((p) => p.toastId));
         const next = items.filter((item) => !existing.has(item.toastId));
+        if (next.length > 0) addedNew = true;
         for (const item of next) scheduleDismiss(item.toastId);
         return [...prev, ...next].slice(-3);
       });
+      if (addedNew) playBookingChime();
       invalidateApiCache('calendar');
       invalidateApiCache('dashboard');
       window.dispatchEvent(new CustomEvent(NEW_BOOKING_EVENT, { detail: fresh }));
@@ -169,6 +173,10 @@ export function LiveBookingToaster() {
   }, [branchId]);
 
   useEffect(() => {
+    return registerNotificationAudioUnlock();
+  }, []);
+
+  useEffect(() => {
     if (!ready || !branchId) return;
     void checkForNewBookings();
     const interval = window.setInterval(() => void checkForNewBookings(), POLL_INTERVAL_MS);
@@ -177,7 +185,22 @@ export function LiveBookingToaster() {
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
+
+    let es: EventSource | null = null;
+    let cancelled = false;
+    void resolveAccessToken().then((token) => {
+      if (cancelled || !token) return;
+      const url = `${getApiBaseUrl()}/api/v1/events/stream?token=${encodeURIComponent(token)}`;
+      es = new EventSource(url);
+      es.addEventListener('appointment', () => {
+        invalidateApiCache('notifications');
+        void checkForNewBookings();
+      });
+    });
+
     return () => {
+      cancelled = true;
+      es?.close();
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
