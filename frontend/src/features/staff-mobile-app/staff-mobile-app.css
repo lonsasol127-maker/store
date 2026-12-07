@@ -18,16 +18,45 @@
   place-items: center;
 }
 
-@media (prefers-color-scheme: dark) {
-  .zuro-shell[data-theme='dark'] {
-    --bg: #140d12;
-    --card: #1f1620;
-    --ink: #f3eef2;
-    --mute: #a79ca5;
-    --line: #35283a;
-    --soft: #17303d;
-    --frame: #0b070a;
-  }
+.zuro-shell[data-theme='dark'] {
+  --bg: #140d12;
+  --card: #1f1620;
+  --ink: #f3eef2;
+  --mute: #a79ca5;
+  --line: #35283a;
+  --soft: #17303d;
+  --frame: #0b070a;
+}
+
+.zuro-shell[data-theme='dark'] .zuro-hd {
+  background: linear-gradient(160deg, #2a1520, #171017);
+  color: #fff;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.zuro-shell[data-theme='dark'] .zuro-ib {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.zuro-shell[data-theme='dark'] .zuro-ib-badge {
+  box-shadow: 0 0 0 2px #2a1520;
+}
+
+.zuro-shell[data-theme='dark'] .zuro-nav {
+  background: rgba(42, 21, 32, 0.96);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+.zuro-shell[data-theme='dark'] .zuro-nav button {
+  color: #c9bcc6;
+}
+
+.zuro-shell[data-theme='dark'] .zuro-nav button.on {
+  color: #fff;
+  background: rgba(53, 152, 203, 0.22);
+  border-color: rgba(53, 152, 203, 0.8);
 }
 
 .zuro-shell * {

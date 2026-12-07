@@ -175,6 +175,24 @@ export function StaffMobileAppPage() {
   const [splashTimedOut, setSplashTimedOut] = useState(false);
   const [publicBrand, setPublicBrand] = useState<{ orgName?: string; logoUrl?: string | null }>({});
   const [tab, setTab] = useState<TabKey>('home');
+  const [staffTheme, setStaffTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('lonsa_staff_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const toggleStaffTheme = useCallback(() => {
+    setStaffTheme((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem('lonsa_staff_theme', next);
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -845,7 +863,7 @@ export function StaffMobileAppPage() {
   }
 
   return (
-    <div className="zuro-shell" data-theme="light">
+    <div className="zuro-shell" data-theme={staffTheme}>
       <div className="zuro-app">
         {showSplash ? (
           <div className="zuro-splash" role="status" aria-label="Loading team app">
@@ -878,27 +896,47 @@ export function StaffMobileAppPage() {
               Lon<span style={{ color: '#ff5fb8', textShadow: '0 0 12px rgba(209,48,149,.8)' }}>Sa</span>{' '}
               <span style={{ opacity: 0.65, fontWeight: 500, fontSize: 12 }}>· {salonTitle}</span>
             </div>
-            {!isStandalone ? (
+            <div className="zuro-sp" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <button
                 type="button"
-                className="zuro-sp"
-                onClick={() => void triggerInstall()}
+                onClick={toggleStaffTheme}
+                aria-label="Toggle light or dark mode"
+                title={staffTheme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '5px 10px',
+                  width: 30,
+                  height: 30,
                   borderRadius: 99,
-                  background: 'rgba(29, 26, 36, 0.08)',
-                  color: '#1d1a24',
-                  fontSize: 11.5,
+                  background: staffTheme === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(29,26,36,0.08)',
+                  color: staffTheme === 'dark' ? '#fff' : '#1d1a24',
+                  display: 'grid',
+                  placeItems: 'center',
+                  fontSize: 14,
                   fontWeight: 700,
                 }}
               >
-                <Download size={13} />
-                Install
+                {staffTheme === 'light' ? '☾' : '☀'}
               </button>
-            ) : null}
+              {!isStandalone ? (
+                <button
+                  type="button"
+                  onClick={() => void triggerInstall()}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '5px 10px',
+                    borderRadius: 99,
+                    background: staffTheme === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(29, 26, 36, 0.08)',
+                    color: staffTheme === 'dark' ? '#fff' : '#1d1a24',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  <Download size={13} />
+                  Install
+                </button>
+              ) : null}
+            </div>
           </div>
           {isAuthenticated ? (
             <div className="zuro-row">
